@@ -26,6 +26,10 @@ CHAT_MODEL = os.getenv("CHAT_MODEL") or "gemini-3.5-flash-lite"
 # ---------- Shop settings ----------
 SHOP_NAME = os.getenv("SHOP_NAME") or "Sharma Kirana Store"
 
+# Optional details printed at the top of every bill (empty means: leave them out)
+SHOP_ADDRESS = os.getenv("SHOP_ADDRESS") or None
+SHOP_PHONE = os.getenv("SHOP_PHONE") or None
+
 # .env stores everything as text, so convert to a number for date maths
 OVERDUE_DAYS = int(os.getenv("OVERDUE_DAYS") or "30")
 
@@ -47,6 +51,12 @@ WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID") or None
 # Both are optional: without a template name we fall back to wa.me links.
 WHATSAPP_TEMPLATE_NAME = os.getenv("WHATSAPP_TEMPLATE_NAME") or None
 WHATSAPP_TEMPLATE_LANG = os.getenv("WHATSAPP_TEMPLATE_LANG") or None
+
+
+# ---------- Voice input (optional) ----------
+# Sarvam AI turns the shopkeeper's voice note into text (made for Indian languages).
+# Without a key, or if Sarvam fails, Gemini transcribes the audio instead.
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY") or None
 
 
 # ---------- Langfuse tracing (optional) ----------

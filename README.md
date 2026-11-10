@@ -14,13 +14,23 @@ Many kirana shops still keep udhaar in a paper notebook. Entries are messy ("Sha
 
 The app never guesses money. If an amount is missing and cannot be found in the price list, it asks a question first.
 
+## Features
+
+- **Voice notes.** Tap the microphone in the chat, say the note in Hinglish (for example "Sharma ji ne 2 kilo dal aur 15 kilo chawal liye hain, jiska total bill 1500 rupaye bana hai"), tap again to stop. It is handled exactly like a typed message. See "Voice input" below.
+- **Bills for every customer.** A "Generate Bill" button on every customer in Khata opens a professional invoice with one row per day, payments, the balance before the period, and the balance due. Print it (or save it as PDF) or share a short summary on WhatsApp. See "Customer bills" below.
+- **Three languages.** A drop down at the very top of every page switches the whole website, and the assistant's replies, between English, Hindi and Marathi. The choice is remembered in the browser. You can still write your notes in English, Hindi, Marathi or Hinglish.
+- **Dashboard charts.** A bar chart of udhaar given next to payments received for each day, and a line chart of how the total outstanding grows, with a 7, 14 or 30 day filter. Hover (or use the arrow keys) for exact numbers, or switch any chart to a table.
+- **Customer overview.** Click a customer in Khata to see totals (udhaar given, paid, balance, number of entries), a day by day chart of their udhaar and payments, every entry with the balance after it, and their contact details (phone and address, both editable).
+- **Structured, plain design.** A ledger style layout: dark side bar, thin bordered panels, real tables, no decoration. On phones the side bar becomes a tab bar and tables become lists.
+
 ## How it works
 
 The whole app is one LangGraph graph. Steps that need language skills use Gemini; everything that touches money is plain Python.
 
 ```mermaid
 flowchart TD
-    START([Message]) --> understand
+    TYPED([Typed message]) --> understand
+    VOICE([Voice note]) --> STT["speech to text<br/>Sarvam, Gemini fallback"] --> understand
     understand{{"understand<br/>(intent)"}}
 
     understand -- add_entry --> extract_entries
@@ -65,7 +75,7 @@ The graph state is saved in PostgreSQL with `PostgresSaver`, keyed by a `thread_
 
 - **Backend:** Python 3.12+, LangChain, LangGraph, `langchain-google-genai` (Gemini), FastAPI, uvicorn
 - **Database:** Neon PostgreSQL with `psycopg` 3 (ledger tables and LangGraph checkpoints)
-- **Frontend:** Next.js (static export), TypeScript, Tailwind CSS
+- **Frontend:** Next.js (static export), TypeScript, Tailwind CSS, hand drawn SVG charts (no chart library)
 - **Tracing (optional):** Langfuse
 - **WhatsApp:** `wa.me` links, or the WhatsApp Cloud API with an approved template
 - **Tests:** pytest
@@ -79,6 +89,10 @@ app/
   schemas.py      Pydantic models the AI fills in
   state.py        the graph state
   prices.py       price list and Hinglish item lookup
+  i18n.py         every fixed reply in English, Hindi and Marathi
+  stats.py        numbers behind the charts (daily series, customer overview)
+  speech.py       voice note to text: Sarvam first, Gemini as the fallback
+  billing.py      the bill: rows per day, payments, previous balance, totals
   tools.py        ledger tools for the agent
   nodes.py        every graph step
   graph.py        nodes, edges and routing functions
@@ -128,6 +142,8 @@ Put these in `.env` (never commit this file). On Render they are set in the dash
 | `CHAT_MODEL` | no | Gemini model name (default `gemini-3.5-flash-lite`) |
 | `SHOP_NAME` | no | Used in reminder messages (default `Sharma Kirana Store`) |
 | `OVERDUE_DAYS` | no | Days without payment before a customer is overdue (default `30`) |
+| `SHOP_ADDRESS`, `SHOP_PHONE` | no | Printed at the top of every bill. Left out when empty |
+| `SARVAM_API_KEY` | no | Sarvam AI key for voice notes. Without it, Gemini transcribes the audio instead |
 | `WHATSAPP_TOKEN` | no | WhatsApp Cloud API access token |
 | `WHATSAPP_PHONE_NUMBER_ID` | no | Cloud API phone number id |
 | `WHATSAPP_TEMPLATE_NAME` | no | Name of your approved reminder template |
@@ -152,7 +168,7 @@ You: Sharma ji ka number 9876543210 hai
 You: reminders bhejo                                   (shows each draft, answer y or n)
 ```
 
-`python main.py --thread abc` uses another conversation id. The default conversation is called `terminal`, so it continues after a restart.
+`python main.py --thread abc` uses another conversation id, and `python main.py --lang hi` answers in Hindi (`en` English, `mr` Marathi). The default conversation is called `terminal`, so it continues after a restart.
 
 ## Run the website locally
 
@@ -188,17 +204,65 @@ Open <http://localhost:8000>. The backend serves `frontend/out` at `/` after all
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /api/chat` | Body `{message, thread_id}`. Returns `{reply, approval, sent_results}`. `approval` holds the drafts when the graph paused for approval, otherwise `null`. |
-| `POST /api/reminders/decision` | Body `{thread_id, decisions: [{reminder_id, approved}]}`. Resumes the paused graph. Anything not approved counts as rejected. Returns 409 if nothing is waiting. |
-| `GET /api/customers` | All customers with balance, phone and last payment, biggest balance first |
-| `GET /api/customers/{name}` | Summary and history of one customer |
+| `POST /api/chat` | Body `{message, thread_id, language}` (`language` is `en`, `hi` or `mr`, default `en`). Returns `{reply, approval, sent_results}`. `approval` holds the drafts when the graph paused for approval, otherwise `null`. |
+| `POST /api/reminders/decision` | Body `{thread_id, decisions: [{reminder_id, approved}], language}`. Resumes the paused graph. Anything not approved counts as rejected. Returns 409 if nothing is waiting. |
+| `GET /api/customers` | All customers with balance, phone, address and last payment, biggest balance first |
+| `GET /api/customers/{name}` | One customer's overview: `summary`, `totals`, `daily` (udhaar and payments per day) and `history` (every entry with `balance_after`) |
+| `POST /api/voice` | Multipart form: `audio` (a recording, up to about 5 MB), `thread_id`, `language`. Answers with two JSON lines as the work finishes: first `{"event": "transcript", "transcript", "provider"}`, then `{"event": "result", "transcript", "provider", "reply", "approval", "sent_results"}` from the same graph as `/api/chat`. Errors before the words are known are normal HTTP errors: 400 too short, 413 too big, 415 wrong type, 422 no speech, 429 busy, 503 speech service unavailable |
+| `GET /api/customers/{id}/bill` | `?start=YYYY-MM-DD&end=YYYY-MM-DD` (both optional, no dates means the full history). Shop and customer details, bill number, period, previous balance, one purchase row per day, payments and the summary |
+| `GET /api/stats/daily` | `?days=14` (7 to 90). Udhaar given, payments received and total outstanding for each day, for the dashboard charts |
 | `GET /api/dues/top` | Customers who owe the most (`?limit=5`) |
 | `GET /api/overdue` | Overdue customers with `days_overdue` |
 | `GET /api/reminders` | Reminder history with status |
 | `PUT /api/customers/{id}/phone` | Body `{phone}`. Validates and stores `91XXXXXXXXXX` |
+| `PUT /api/customers/{id}/address` | Body `{address}` (up to 300 characters, empty clears it) |
 | `GET /api/health` | Health check |
 
 Interactive docs are at `/docs` while the server runs.
+
+## Voice input
+
+The shopkeeper can speak instead of typing. The microphone button sits next to the chat box: tap once to start, tap again to stop (it stops by itself after 30 seconds). While it works the chat shows "Sun raha hoon..." (the audio is sent and written down), then the words appear as the shopkeeper's message with a small microphone, then "Samajh raha hoon..." while the AI understands them, then the reply.
+
+How it works:
+
+1. The browser records with `MediaRecorder` and sends the audio to `POST /api/voice`. The server checks the type and size (about 5 MB at most) and keeps the audio **in memory only**: it is never saved to disk or to the database.
+2. **Sarvam AI** writes the words down first. Sarvam is built for Indian languages and mixed Hinglish speech. The app calls `POST https://api.sarvam.ai/speech-to-text` with the `api-subscription-key` header, model `saaras:v3` and mode `translit`, which writes Hindi words in Roman letters (Hinglish). Sarvam's real-time API accepts up to 30 seconds of audio, which is why the website stops recording at 30 seconds.
+3. If `SARVAM_API_KEY` is empty, or Sarvam fails or takes longer than 20 seconds, **Gemini** transcribes the audio instead (same `GEMINI_API_KEY` and `CHAT_MODEL`). The log says which provider was used. The speech provider can never break the app.
+4. The words go into the **same graph** as a typed message, with the same `thread_id`, so clarification questions, checks and approvals all work unchanged. The transcription step is traced in Langfuse when Langfuse is on (the audio itself is never sent to Langfuse).
+
+**Getting the Sarvam key:** create an account at [dashboard.sarvam.ai](https://dashboard.sarvam.ai), make an API key, and paste it into your `.env` file as `SARVAM_API_KEY=...`. On Render, set it in the dashboard. Restart the server afterwards.
+
+Reading notes aloud also works the other way round: the **Read replies aloud** switch in the chat header uses the browser's built-in speech (an Indian English, Hindi or Marathi voice if the device has one). It is off by default and needs no key.
+
+### How amounts are read from a note
+
+- **One total for several items** ("2 kilo dal aur 15 kilo chawal, total 1500") becomes ONE credit of Rs. 1,500 with the items "dal 2 kg, chawal 15 kg". The total is never split over the items and the price list is not used.
+- **A separate amount for each item** stays as separate entries.
+- **No amount at all:** the price list is used, and the reply says so. If an item is not in the price list, the app asks a question. Money is never guessed.
+- Filler words and repetition in spoken notes ("haan", "matlab", "accha", "toh", a number said twice) are ignored.
+
+## Customer bills
+
+Every customer in Khata has a **Generate Bill** button (also in the customer panel). It opens `/bill/?customer=ID` (a query parameter, because the website is a static export and cannot use `[id]` routes).
+
+The bill has:
+
+- a header with the shop name (plus `SHOP_ADDRESS` and `SHOP_PHONE` if set), the customer's name and phone, a bill number such as `HK-12-20261111` (customer id and the date the bill was made), the bill date and the period it covers
+- a table with **one row per day**: the date, the items bought that day, and the total for the day (all credits of the same Indian date are combined)
+- the payments in the period, with their dates
+- a summary: **previous balance**, **total purchases**, **total paid** and a bold **balance due**
+
+Period picker: **All time** (default), **Last 30 days**, **This month** or **Custom** dates. When the period does not start at the customer's first entry, the previous balance holds what was owed before the start date, so the balance due is always right:
+
+```text
+balance due = previous balance + total purchases - total paid
+```
+
+Everything is calculated from the transactions when the bill is opened. Nothing is stored. Days follow Indian time (IST).
+
+- **Download PDF / Print** uses the browser's print dialog (choose "Save as PDF" to get a file). A print stylesheet hides the menus and buttons and removes colours and backgrounds, so the bill prints as plain black on white, on one A4 page for a normal bill.
+- **Share on WhatsApp** opens a `wa.me` link to the customer's number with a short, polite text: total purchases, total paid, balance due and the shop name. If the customer has no phone number, the page shows the "add phone number" form instead.
 
 ## WhatsApp: wa.me links and the Cloud API
 
@@ -218,21 +282,21 @@ Reminder statuses: `drafted`, `approved`, `rejected`, `sent`, `failed`.
 
 ## Evals and tests
 
-**Evals** run only `understand` and `extract_entries` on 25 realistic Hinglish messages (multiple entries, payments, missing amounts, spelling mistakes, questions, phone updates, reminders, unclear). They compare the result with what is expected, print accuracy per category and list every failure. They never write to the database.
+**Evals** run only `understand` and `extract_entries` on 34 realistic messages: typed notes (multiple entries, payments, missing amounts, spelling mistakes, questions, phone updates, reminders, unclear) and 9 voice-style notes (one total for many items, separate amounts, a mix of both, rambling speech with filler words, price list cases and Hindi script). They compare the result with what is expected, print accuracy per category and list every failure. They never write to the database.
 
 ```powershell
 python -m evals.evaluate
 ```
 
-The script pauses between messages because the free Gemini plan allows about 15 requests per minute, so a full run takes a few minutes. Last run: **25 of 25 correct (100%)**.
+The script pauses between messages because the free Gemini plan allows about 15 requests per minute, so a full run takes a few minutes. Last run: **34 of 34 correct (100%)**, including all 9 voice-style messages.
 
-**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules and the routing functions. They need no internet, no database and no API key.
+**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules, the routing functions, the translation table (every sentence exists in all three languages), the numbers behind the charts, the bill (grouping by day, previous balance, totals and the endpoint), the speech providers (Sarvam first, Gemini as the fallback, and the `/api/voice` endpoint) and the "one total for many items" rule with a fake model. They need no internet, no database and no API key.
 
 ```powershell
 python -m pytest
 ```
 
-Last run: 75 passed.
+Last run: 117 passed.
 
 ## Deploy on Render (one service)
 
@@ -261,3 +325,9 @@ docker run --rm -p 8000:8000 --env-file .env hisaabkitaab
 - **Reminders are not de-duplicated.** Asking for reminders twice drafts them twice.
 - **Cloud API is untested here.** Sending through the WhatsApp Cloud API needs your own Meta business account and approved template. The code path follows the Cloud API documentation, but it was only tested with `wa.me` links.
 - **Chat history is kept per browser.** The conversation id lives in the browser, so another device starts a new conversation (the ledger itself is shared).
+- **Translations were written by an AI.** The Hindi and Marathi texts read naturally but have not been reviewed by a native speaker. Customer names and item names stay in English letters, so a Hindi reply can mix scripts (for example "Meena के honey 1 kg की रकम कितनी है?"). Reminder messages to customers are written in the language selected at the time.
+- **Addresses are edited on the website only.** There is no chat command for them yet.
+- **Chart colours.** Udhaar is red and payments are green everywhere, to match the rest of the app. That pair is a little hard to tell apart for some colour blind readers (checked with a validator: allowed only with extra cues), so every chart also has a legend, exact values on hover or keyboard, and a "Show as table" view.
+- **Sarvam was not tested with a real key.** The Sarvam request follows its official documentation and is covered by tests with a fake server, but it has only run against the fake. Without a key, every voice note goes through Gemini, which was tested with real audio.
+- **Spoken notes depend on the transcript.** If the speech provider mishears a number (for example drops "1500"), the amount is taken from the price list when the items are known, and the reply says so. Check the transcript shown in the chat.
+- **Slow database calls.** Every database call opens a new connection to Neon, which takes a few seconds from some networks, so pages and bills can take 3 seconds or more to load. A connection pool in `database.py` would fix this. It has not been changed because that file was marked as finished.

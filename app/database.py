@@ -69,6 +69,9 @@ TABLE_STATEMENTS = [
         sent_at     TIMESTAMPTZ
     )
     """,
+    # Added later: an optional address for each customer. ADD COLUMN IF NOT EXISTS
+    # is safe to run every time and never touches existing data.
+    "ALTER TABLE customers ADD COLUMN IF NOT EXISTS address TEXT",
 ]
 
 
@@ -159,6 +162,7 @@ CUSTOMER_TOTALS_SQL = """
         c.id,
         c.name,
         c.phone,
+        c.address,
         COALESCE(SUM(CASE WHEN t.type = 'credit' THEN t.amount ELSE -t.amount END), 0) AS balance,
         MAX(CASE WHEN t.type = 'payment' THEN t.created_at END) AS last_payment,
         MIN(CASE WHEN t.type = 'credit'  THEN t.created_at END) AS first_credit
@@ -237,8 +241,92 @@ def get_customer_by_id(customer_id):
     """Returns the customer as a dict, or None if the id does not exist."""
     with get_connection() as conn:
         return conn.execute(
-            "SELECT id, name, phone FROM customers WHERE id = %s", (customer_id,)
+            "SELECT id, name, phone, address FROM customers WHERE id = %s", (customer_id,)
         ).fetchone()
+
+
+def update_address(customer_id, address):
+    """Saves or clears a customer's address. An empty text is stored as no address."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE customers SET address = %s WHERE id = %s",
+            ((address or "").strip() or None, customer_id),
+        )
+
+
+def get_daily_totals():
+    """
+    For every day that had entries: how much udhaar was given and how much
+    payment was received, oldest day first. Days are Indian dates, because
+    the connection uses the IST time zone. Used for the dashboard charts.
+    """
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT created_at::date AS day, "
+            "       COALESCE(SUM(CASE WHEN type = 'credit'  THEN amount END), 0) AS credit, "
+            "       COALESCE(SUM(CASE WHEN type = 'payment' THEN amount END), 0) AS payment "
+            "FROM transactions GROUP BY day ORDER BY day"
+        ).fetchall()
+
+
+def _transactions_between(conn, customer_id, start, end):
+    """The query behind get_transactions_between, using a connection that is already open."""
+    return conn.execute(
+        "SELECT type, amount, items, created_at FROM transactions "
+        "WHERE customer_id = %s "
+        "AND (%s::date IS NULL OR created_at::date >= %s::date) "
+        "AND (%s::date IS NULL OR created_at::date <= %s::date) "
+        "ORDER BY created_at, id",
+        (customer_id, start, start, end, end),
+    ).fetchall()
+
+
+def _balance_before(conn, customer_id, day):
+    """The query behind get_balance_before, using a connection that is already open."""
+    row = conn.execute(
+        "SELECT COALESCE(SUM(CASE WHEN type = 'credit' THEN amount ELSE -amount END), 0) AS balance "
+        "FROM transactions WHERE customer_id = %s AND created_at::date < %s::date",
+        (customer_id, day),
+    ).fetchone()
+    return int(row["balance"])
+
+
+def get_transactions_between(customer_id, start=None, end=None):
+    """
+    One customer's transactions from the start date to the end date, both days
+    included, oldest first. Dates are Indian dates (the connection uses IST).
+    start or end can be None, which means no limit on that side.
+    Used for bills.
+    """
+    with get_connection() as conn:
+        return _transactions_between(conn, customer_id, start, end)
+
+
+def get_balance_before(customer_id, day):
+    """
+    What the customer owed at the start of `day`: all udhaar minus all
+    payments on earlier days. Never stored, always calculated.
+    """
+    with get_connection() as conn:
+        return _balance_before(conn, customer_id, day)
+
+
+def get_bill_data(customer_id, start=None, end=None):
+    """
+    Everything a bill needs, read over ONE connection (opening a connection to
+    Neon is slow, so three separate calls would make the bill take three times longer):
+    the customer, what they owed before `start`, and the transactions in the range.
+    Returns None if the customer does not exist.
+    """
+    with get_connection() as conn:
+        customer = conn.execute(
+            "SELECT id, name, phone, address FROM customers WHERE id = %s", (customer_id,)
+        ).fetchone()
+        if customer is None:
+            return None
+        previous_balance = _balance_before(conn, customer_id, start) if start else 0
+        transactions = _transactions_between(conn, customer_id, start, end)
+    return {"customer": customer, "previous_balance": previous_balance, "transactions": transactions}
 
 
 def get_all_customers():

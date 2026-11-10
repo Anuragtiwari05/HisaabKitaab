@@ -8,6 +8,7 @@
 # Run:  python -m evals.evaluate
 
 import logging
+import sys
 import time
 from collections import defaultdict
 
@@ -78,6 +79,7 @@ def run_case_with_retry(case: dict) -> tuple[bool, str]:
 
 def main() -> None:
     """Runs every case, then prints accuracy per category and all failures."""
+    sys.stdout.reconfigure(encoding="utf-8")  # some test messages are in Hindi script
     logging.basicConfig(level=logging.ERROR)
     passed_by_category: dict[str, list[bool]] = defaultdict(list)
     failures = []

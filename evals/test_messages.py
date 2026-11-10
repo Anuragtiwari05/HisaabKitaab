@@ -75,4 +75,33 @@ TEST_MESSAGES: list[dict] = [
     # ---------- unclear ----------
     {"category": "unclear", "message": "namaste", "intent": "unclear", "entries": []},
     {"category": "unclear", "message": "aaj mausam kaisa hai", "intent": "unclear", "entries": []},
+
+    # ---------- voice notes ----------
+    # ONE total for several items: one credit entry, the total is NOT split and the price list is NOT used
+    {"category": "voice_total", "message": "Sharma ji ne 2 kilo dal aur 15 kilo chawal liye hain, jiska total bill 1500 rupaye bana hai", "intent": "add_entry",
+     "entries": [{"customer": "Sharma", "type": "credit", "amount": 1500}]},
+    {"category": "voice_total", "message": "Gupta ji ne 5 kilo atta, 2 kilo cheeni aur 1 litre tel liya hai, sab milake 600 hue", "intent": "add_entry",
+     "entries": [{"customer": "Gupta", "type": "credit", "amount": 600}]},
+    # Each item has its own amount: separate entries
+    {"category": "voice_separate", "message": "Verma ji ko 1 kilo cheeni ke 50 rupaye aur 2 kilo chawal ke 120 rupaye likh do", "intent": "add_entry",
+     "entries": [{"customer": "Verma", "type": "credit", "amount": 50},
+                 {"customer": "Verma", "type": "credit", "amount": 120}]},
+    # A mix: one total for some items, a separate amount for another
+    {"category": "voice_mixed", "message": "Khan ji ne 3 kilo atta aur 2 kilo dal liya, total 400, aur ek packet biscuit ke 10 rupaye alag se", "intent": "add_entry",
+     "entries": [{"customer": "Khan", "type": "credit", "amount": 400},
+                 {"customer": "Khan", "type": "credit", "amount": 10}]},
+    # Rambling speech with filler words and a repeated number
+    {"category": "voice_filler", "message": "haan toh matlab Mehta ji aaye the na, accha, unhone matlab 5 kilo atta aur 1 litre tel liya, toh total 450 ho gaya, haan 450", "intent": "add_entry",
+     "entries": [{"customer": "Mehta", "type": "credit", "amount": 450}]},
+    {"category": "voice_filler", "message": "accha suno, Pooja ji ne, haan Pooja ji ne aaj matlab 700 rupaye diye, bas 700 diye", "intent": "add_entry",
+     "entries": [{"customer": "Pooja", "type": "payment", "amount": 700}]},
+    # No amount: the price list is used (dal 140/kg x 2 + sugar 45/kg x 1 = 325)
+    {"category": "voice_price", "message": "toh matlab Joshi ji ne 2 kilo dal aur 1 kilo cheeni udhaar liya hai, bas itna", "intent": "add_entry",
+     "entries": [{"customer": "Joshi", "type": "credit", "amount": 325}]},
+    # No amount and an item that is not in the price list: the amount stays unknown, so the app asks
+    {"category": "voice_unknown_item", "message": "haan Rao ji ne 1 kilo shahad aur 2 kilo dal liya hai, accha bas", "intent": "add_entry",
+     "entries": [{"customer": "Rao", "type": "credit", "amount": None}]},
+    # Devanagari script, as some speech providers return it
+    {"category": "voice_devanagari", "message": "शर्मा जी ने 3 किलो चावल और 1 किलो दाल लिया, कुल 400 रुपये", "intent": "add_entry",
+     "entries": [{"customer": "Sharma", "type": "credit", "amount": 400}]},
 ]

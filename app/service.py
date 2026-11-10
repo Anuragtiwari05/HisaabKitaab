@@ -16,11 +16,10 @@ from psycopg_pool import ConnectionPool
 
 from app.config import DATABASE_URL
 from app.graph import build_graph
+from app.i18n import DEFAULT_LANGUAGE, clean_language, t
 from app.tracing import get_callbacks
 
 logger = logging.getLogger(__name__)
-
-APPROVAL_WAITING_REPLY = "Pehle upar ke reminders approve ya reject kijiye."
 
 
 @lru_cache(maxsize=1)
@@ -70,7 +69,7 @@ def pending_approval(thread_id: str) -> dict | None:
     return None
 
 
-def _build_result(final_state: dict, thread_id: str) -> dict:
+def _build_result(final_state: dict, thread_id: str, language: str) -> dict:
     """
     Packs the outcome of a run into one dict:
     reply (text), approval (drafts if the graph paused, else None),
@@ -80,7 +79,7 @@ def _build_result(final_state: dict, thread_id: str) -> dict:
     reply = final_state.get("reply") or ""
     if approval:
         count = len(approval["reminders"])
-        intro = f"{count} reminder taiyar hain. Dekhiye aur approve ya reject kijiye."
+        intro = t("approval_intro", language, count=count)
         reply = f"{intro}\n\n{reply}".strip()
     return {
         "reply": reply,
@@ -89,20 +88,22 @@ def _build_result(final_state: dict, thread_id: str) -> dict:
     }
 
 
-def chat(message: str, thread_id: str) -> dict:
+def chat(message: str, thread_id: str, language: str = DEFAULT_LANGUAGE) -> dict:
     """
     Sends one shopkeeper message through the graph and returns the result.
+    `language` (en, hi or mr) is the language the replies are written in.
     If reminders are still waiting for approval, we remind the shopkeeper
     instead of starting a new run.
     """
+    language = clean_language(language)
     approval = pending_approval(thread_id)
     if approval:
-        return {"reply": APPROVAL_WAITING_REPLY, "approval": approval, "sent_results": []}
-    final_state = get_graph().invoke({"user_message": message}, _config(thread_id))
-    return _build_result(final_state, thread_id)
+        return {"reply": t("approval_waiting", language), "approval": approval, "sent_results": []}
+    final_state = get_graph().invoke({"user_message": message, "language": language}, _config(thread_id))
+    return _build_result(final_state, thread_id, language)
 
 
-def resume(thread_id: str, decisions: list[dict]) -> dict:
+def resume(thread_id: str, decisions: list[dict], language: str = DEFAULT_LANGUAGE) -> dict:
     """
     Continues a paused graph with the shopkeeper's decisions, a list like
     [{"reminder_id": 3, "approved": True}, ...].
@@ -111,4 +112,4 @@ def resume(thread_id: str, decisions: list[dict]) -> dict:
     if pending_approval(thread_id) is None:
         raise ValueError("No reminders are waiting for approval in this conversation.")
     final_state = get_graph().invoke(Command(resume=decisions), _config(thread_id))
-    return _build_result(final_state, thread_id)
+    return _build_result(final_state, thread_id, clean_language(language))

@@ -9,6 +9,7 @@ export interface Customer {
   id: number;
   name: string;
   phone: string | null;
+  address: string | null;
   /** Rupees owed. Positive means the customer owes money, negative means advance. */
   balance: number;
   last_payment: string | null;
@@ -20,17 +21,46 @@ export interface OverdueCustomer extends Customer {
   days_overdue: number | null;
 }
 
-/** One line of a customer's history. */
+/** One line of a customer's history, with the balance right after it. */
 export interface Transaction {
   type: "credit" | "payment";
   amount: number;
   items: string | null;
   created_at: string;
+  balance_after: number;
+}
+
+export interface CustomerTotals {
+  total_credit: number;
+  total_payment: number;
+  balance: number;
+  entries: number;
+  first_entry: string | null;
+  last_entry: string | null;
+}
+
+/** One day of a customer's udhaar and payments (only days that had entries). */
+export interface CustomerDay {
+  date: string;
+  credit: number;
+  payment: number;
+  balance: number;
 }
 
 export interface CustomerDetail {
   summary: Customer;
+  totals: CustomerTotals;
+  daily: CustomerDay[];
   history: Transaction[];
+}
+
+/** One day of the shop's udhaar for the dashboard charts. */
+export interface DailyPoint {
+  date: string;
+  credit: number;
+  payment: number;
+  /** Total udhaar outstanding at the end of that day. */
+  outstanding: number;
 }
 
 /** A saved reminder (history page). */
@@ -78,4 +108,42 @@ export interface ChatResponse {
 export interface Decision {
   reminder_id: number;
   approved: boolean;
+}
+
+/** One row of a bill: everything bought on one day. */
+export interface BillPurchase {
+  date: string;
+  /** Items bought that day, comma separated (empty if only amounts were written). */
+  items: string;
+  total: number;
+}
+
+export interface BillPayment {
+  date: string;
+  amount: number;
+}
+
+/** A customer's bill, calculated by the backend from the transactions. */
+export interface Bill {
+  shop: { name: string; address: string | null; phone: string | null };
+  customer: { id: number; name: string; phone: string | null; address: string | null };
+  bill_number: string;
+  bill_date: string;
+  range: { start: string; end: string; all_time: boolean };
+  previous_balance: number;
+  purchases: BillPurchase[];
+  payments: BillPayment[];
+  summary: {
+    previous_balance: number;
+    total_purchases: number;
+    total_paid: number;
+    balance_due: number;
+  };
+}
+
+/** The answer to a voice note: the usual chat answer plus what was heard. */
+export interface VoiceResponse extends ChatResponse {
+  transcript: string;
+  /** Which service wrote the text: "sarvam" or "gemini". */
+  provider: string;
 }

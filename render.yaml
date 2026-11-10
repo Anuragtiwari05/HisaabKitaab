@@ -21,6 +21,12 @@ services:
         sync: false
       - key: OVERDUE_DAYS
         sync: false
+      - key: SHOP_ADDRESS
+        sync: false
+      - key: SHOP_PHONE
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: WHATSAPP_TOKEN

@@ -3,6 +3,8 @@
 # A node is a function that reads the state and returns the fields to change.
 # Steps that need language skills use Gemini; the rest are plain Python,
 # especially anything that touches money.
+# The shopkeeper's chosen language (state["language"]) decides which language
+# the replies are written in. See i18n.py for the fixed sentences.
 
 import logging
 
@@ -12,6 +14,7 @@ from langgraph.types import interrupt
 from app import database as db
 from app.config import OVERDUE_DAYS, SHOP_NAME
 from app.formatting import days_since, format_rupees
+from app.i18n import LANGUAGE_NAMES, clean_language, t
 from app.llm import ask_structured, get_llm, message_text
 from app.prices import compute_total
 from app.schemas import (
@@ -33,13 +36,17 @@ from app.whatsapp import (
 
 logger = logging.getLogger(__name__)
 
-NO_REMINDERS_REPLY = "No pending reminders today"
 HISTORY_LIMIT = 12  # how many recent messages the answer agent sees
 
 
 # ======================================================================
 # Small helpers
 # ======================================================================
+def _lang(state: GraphState) -> str:
+    """The language chosen for this conversation (English if none)."""
+    return clean_language(state.get("language"))
+
+
 def _reply(text: str) -> dict:
     """Final answer for the shopkeeper. Also saved in the chat history."""
     return {"reply": text, "messages": [AIMessage(content=text)]}
@@ -88,7 +95,7 @@ def trim_history(messages: list[BaseMessage], limit: int = HISTORY_LIMIT) -> lis
 # 1. understand
 # ======================================================================
 UNDERSTAND_SYSTEM = """You help the owner of a small kirana shop in India who keeps an udhaar (credit) ledger.
-The owner writes in Hinglish (Hindi in English letters), often with spelling mistakes.
+The owner may write in English, Hindi, Marathi or Hinglish (Hindi in English letters), often with spelling mistakes.
 Decide what the owner wants:
 - add_entry: tells you about udhaar given ("Sharma ji ko 2 kg dal udhaar") or money received ("Gupta ne 500 diye").
 - ask_question: asks about balances, who owes the most, someone's history, or who is overdue.
@@ -138,17 +145,30 @@ def understand(state: GraphState) -> dict:
 # ======================================================================
 # 2. extract_entries
 # ======================================================================
-EXTRACT_SYSTEM = """You turn messy Hinglish notes of a kirana shop owner into ledger entries.
+EXTRACT_SYSTEM = """You turn notes of a kirana shop owner into ledger entries.
+The notes are typed or come from a voice note, in English, Hindi (Devanagari), Marathi (Devanagari)
+or Hinglish. Voice notes ramble, repeat words and contain fillers (haan, matlab, accha, toh, suno, na,
+dekho, bas). Ignore all fillers and repetition. A repeated number ("450, haan 450") is ONE amount.
 Rules:
-- One entry per customer and type. A message can contain many entries.
-- type is "credit" when the customer took goods on udhaar (udhaar, likh do, le gaye, liya, baaki).
+- type is "credit" when the customer took goods on udhaar (udhaar, likh do, le gaye, liya, liye, baaki).
   type is "payment" when the customer paid money (diye, de gaye, jama, mila, paid).
-- customer_name is the name only. Drop ji, bhai, bhaiya, aunty, sahab.
-- items: simple English item names with quantity and unit (kg, g, litre, ml, piece, dozen, packet).
-- amount: whole rupees, ONLY when the owner clearly said an amount for that entry.
-  Never calculate or guess an amount from item prices. If not said, leave it null.
-- phone: only if a phone number is written in the message.
-- Fix spelling mistakes in names and items, but never invent entries."""
+- customer_name is the name only, written in English (Roman) letters even if the note is in
+  Devanagari. Drop ji, bhai, bhaiya, aunty, sahab.
+- items: the goods bought, each with quantity and unit (kg, g, litre, ml, piece, dozen, packet).
+  Write each item name as the owner said it in Roman letters (dal, chawal, tel, cheeni), fixing spelling.
+- amount: whole rupees, ONLY when the owner clearly said an amount. Never calculate or guess an amount
+  from item prices. If no amount is said for an entry, leave it null.
+- phone: only if a phone number is written in the note.
+How to build the entries:
+1. ONE total for several items ("2 kilo dal aur 15 kilo chawal, total bill 1500"): make ONE credit entry
+   with amount 1500 and ALL the items listed. Never split the total over the items.
+2. Each item has its own amount ("dal ke 280, chawal ke 900"): make a separate entry for each item,
+   each with its own amount and only its own item.
+3. A mix (one total for some items, separate amounts for others): one entry for each stated amount,
+   holding the items that amount belongs to.
+4. No amount at all: ONE entry per customer holding all the items, with amount null.
+5. Different customers get different entries. A payment is always its own entry.
+Never invent entries."""
 
 
 def fill_amount_from_prices(entry: Entry) -> Entry:
@@ -188,30 +208,28 @@ def extract_entries(state: GraphState) -> dict:
 # ======================================================================
 # 3. check_entries (plain Python, no AI)
 # ======================================================================
-def review_entries(entries: list[dict]) -> str | None:
+def review_entries(entries: list[dict], language: str = "en") -> str | None:
     """
     Looks for missing or unclear details. Returns a question for the
-    shopkeeper, or None when everything is clear. We never guess money.
+    shopkeeper (in their language), or None when everything is clear.
+    We never guess money.
     """
     if not entries:
-        return (
-            "Mujhe entry samajh nahi aayi. Aise likhiye: "
-            "'Sharma ji ko 2 kg dal udhaar' ya 'Gupta ne 500 diye'."
-        )
+        return t("no_entries", language)
     questions = []
     for entry in entries:
         name = entry.get("customer_name") or ""
         amount = entry.get("amount")
         items = format_items(entry.get("items") or [])
         if not name:
-            questions.append(f"Ye kis customer ka hai: {items or 'payment'}?")
+            questions.append(t("ask_customer", language, what=items or t("word_payment", language)))
         elif amount is None:
             if entry["type"] == "payment":
-                questions.append(f"{name} ne kitne rupaye diye?")
+                questions.append(t("ask_amount_payment", language, name=name))
             else:
-                questions.append(f"{name} ke {items or 'saaman'} ka amount kitna hai?")
+                questions.append(t("ask_amount_credit", language, name=name, items=items or t("word_goods", language)))
         elif amount <= 0:
-            questions.append(f"{name} ka amount 0 se zyada hona chahiye. Sahi amount kitna hai?")
+            questions.append(t("amount_positive", language, name=name))
     if not questions:
         return None
     if len(questions) == 1:
@@ -225,7 +243,7 @@ def check_entries(state: GraphState) -> dict:
     entries in pending_entries so the next message can complete them.
     """
     entries = state.get("entries") or []
-    question = review_entries(entries)
+    question = review_entries(entries, _lang(state))
     if question:
         return {"clarification": question, "pending_entries": entries if entries else []}
     return {"clarification": None, "pending_entries": []}
@@ -242,7 +260,7 @@ def ask_clarification(state: GraphState) -> dict:
 # ======================================================================
 # 5. save_entries (plain Python, no AI)
 # ======================================================================
-def _save_one_entry(entry: dict) -> str:
+def _save_one_entry(entry: dict, language: str) -> str:
     """Saves one entry in the database and returns one reply line for it."""
     name = entry["customer_name"]
     phone = normalize_phone(entry.get("phone"))
@@ -257,35 +275,37 @@ def _save_one_entry(entry: dict) -> str:
     balance = db.get_customer_summary(name)["balance"]
 
     amount = format_rupees(entry["amount"])
-    kind = "udhaar likha" if entry["type"] == "credit" else "payment jama kiya"
-    line = f"- **{customer['name']}**{' (naya customer)' if is_new else ''}: {amount} {kind}."
+    saved = t("credit_saved" if entry["type"] == "credit" else "payment_saved", language, amount=amount)
+    line = f"- **{customer['name']}**{' ' + t('new_customer', language) if is_new else ''}: {saved}"
     if entry.get("amount_from_price_list"):
-        line += " (Amount price list se nikala hai.)"
+        line += " " + t("from_price_list", language)
     if balance > 0:
-        line += f" Ab baaki: **{format_rupees(balance)}**."
+        line += " " + t("balance_due", language, balance=f"**{format_rupees(balance)}**")
     elif balance == 0:
-        line += " Ab kuch baaki nahi."
+        line += " " + t("balance_clear", language)
     else:
-        line += f" Ye {format_rupees(-balance)} advance hai."
+        line += " " + t("balance_advance", language, amount=format_rupees(-balance))
     if entry.get("phone") and not phone:
-        line += " (Phone number sahi nahi tha, isliye save nahi kiya.)"
+        line += " " + t("phone_not_saved", language)
     return line
 
 
 def save_entries(state: GraphState) -> dict:
     """Step 5: saves every entry and replies with the updated balances."""
-    lines = [_save_one_entry(entry) for entry in state["entries"]]
-    return _reply("Likh liya:\n" + "\n".join(lines))
+    language = _lang(state)
+    lines = [_save_one_entry(entry, language) for entry in state["entries"]]
+    return _reply(t("saved_header", language) + "\n" + "\n".join(lines))
 
 
 # ======================================================================
 # 6. answer_agent (the tools come from tools.py, run by the tools node)
 # ======================================================================
 AGENT_SYSTEM = """You are HisaabKitaab, the ledger assistant of the shop "{shop}".
-Answer the owner's question in short, simple Hinglish.
+Answer the owner's question in short, simple {language}.
 Always use the tools to get balances, dues, history and overdue customers. Never invent
 names or amounts. If a customer is not found, say so and mention similar names if the tool gave any.
-Write money like Rs. 1,240. Use **bold** for names and amounts, and short lists when there are many items."""
+Write money like Rs. 1,240 (keep the digits as they are). Use **bold** for names and amounts,
+and short lists when there are many items. Keep customer names in English letters."""
 
 
 def answer_agent(state: GraphState) -> dict:
@@ -294,12 +314,14 @@ def answer_agent(state: GraphState) -> dict:
     If it calls a tool, the graph runs it and comes back here.
     When it answers without a tool call, that text is the final reply.
     """
+    language = _lang(state)
     window = trim_history(state["messages"])
     model = get_llm().bind_tools(TOOLS)
-    response = model.invoke([SystemMessage(content=AGENT_SYSTEM.format(shop=SHOP_NAME))] + window)
+    system = AGENT_SYSTEM.format(shop=SHOP_NAME, language=LANGUAGE_NAMES[language])
+    response = model.invoke([SystemMessage(content=system)] + window)
     update: dict = {"messages": [response]}
     if not response.tool_calls:
-        update["reply"] = message_text(response) or "Maaf kijiye, mujhe iska jawab nahi mila."
+        update["reply"] = message_text(response) or t("agent_no_answer", language)
     return update
 
 
@@ -307,27 +329,23 @@ def answer_agent(state: GraphState) -> dict:
 # 7. update_phone
 # ======================================================================
 PHONE_SYSTEM = """The owner of a kirana shop wants to save a customer's phone number.
-Return the customer name (without ji, bhai etc.) and the phone number exactly as written."""
+Return the customer name (without ji, bhai etc., in English letters) and the phone number exactly as written."""
 
 
 def update_phone(state: GraphState) -> dict:
     """Step 7: validates and saves a customer's phone number."""
+    language = _lang(state)
     result = ask_structured(PhoneUpdate, PHONE_SYSTEM, state["user_message"])
     if result is None:
-        return _reply("Customer ka naam aur phone number saath likhiye, jaise: 'Sharma ka number 9876543210'.")
+        return _reply(t("phone_help", language))
     phone = normalize_phone(result.phone)
     if phone is None:
-        return _reply(
-            f"'{result.phone}' sahi number nahi hai. 10 digit ka number likhiye jo 6, 7, 8 ya 9 se shuru ho."
-        )
+        return _reply(t("phone_invalid", language, phone=result.phone))
     customer = db.find_customer(clean_customer_name(result.customer_name))
     if customer is None:
-        return _reply(
-            f"'{result.customer_name}' naam ka customer nahi mila. Naam check kijiye, "
-            "ya pehle unka udhaar number ke saath likhiye."
-        )
+        return _reply(t("phone_no_customer", language, name=result.customer_name))
     db.update_phone(customer["id"], phone)
-    return _reply(f"**{customer['name']}** ka number save ho gaya: {phone}.")
+    return _reply(t("phone_saved", language, name=customer["name"], phone=phone))
 
 
 # ======================================================================
@@ -347,7 +365,7 @@ def find_overdue(state: GraphState) -> dict:
         for c in customers
     ]
     if not overdue:
-        return {"overdue": [], **_reply(NO_REMINDERS_REPLY)}
+        return {"overdue": [], **_reply(t("no_reminders", _lang(state)))}
     return {"overdue": overdue}
 
 
@@ -355,18 +373,10 @@ def find_overdue(state: GraphState) -> dict:
 # 9. draft_reminders
 # ======================================================================
 REMINDER_SYSTEM = """You write WhatsApp payment reminders for a small kirana shop in India.
-Write in Hinglish (Hindi in English letters), 2 to 3 short lines.
-Be warm, polite and respectful. Greet the customer by name with "ji".
+Write the message in {language}, 2 to 3 short lines.
+Be warm, polite and respectful. Greet the customer by name with "ji" (Roman letters for the name).
 Mention the shop name and the exact pending amount, and thank them.
 Never be rude, never threaten, no emojis. Output only the message text."""
-
-
-def _fallback_reminder(name: str, amount: int) -> str:
-    """A fixed polite message, used only if the model returns nothing."""
-    return (
-        f"Namaste {name} ji, {SHOP_NAME} se yaad dila rahe hain ki aapka {format_rupees(amount)} "
-        "baaki hai. Jab suvidha ho tab de dijiye. Dhanyavaad!"
-    )
 
 
 def draft_reminders(state: GraphState) -> dict:
@@ -374,13 +384,15 @@ def draft_reminders(state: GraphState) -> dict:
     Step 9: writes one polite message per customer, saves it as a draft
     and builds a wa.me link. Customers without a valid phone are skipped.
     """
+    language = _lang(state)
     # normalize_phone also accepts older numbers saved without the 91 prefix
     with_phone = [{**c, "phone": normalize_phone(c["phone"])} for c in state["overdue"] if normalize_phone(c["phone"])]
     skipped = [c["name"] for c in state["overdue"] if not normalize_phone(c["phone"])]
 
+    system = REMINDER_SYSTEM.format(language=LANGUAGE_NAMES[language])
     prompts = [
         [
-            SystemMessage(content=REMINDER_SYSTEM),
+            SystemMessage(content=system),
             HumanMessage(
                 content=(
                     f"Shop: {SHOP_NAME}\nCustomer: {c['name']}\nPending amount: {format_rupees(c['balance'])}\n"
@@ -394,7 +406,10 @@ def draft_reminders(state: GraphState) -> dict:
 
     reminders = []
     for customer, response in zip(with_phone, replies):
-        text = message_text(response) or _fallback_reminder(customer["name"], customer["balance"])
+        fallback = t(
+            "fallback_reminder", language, name=customer["name"], shop=SHOP_NAME, amount=format_rupees(customer["balance"])
+        )
+        text = message_text(response) or fallback
         reminders.append(
             {
                 "reminder_id": db.add_reminder(customer["id"], text),
@@ -408,9 +423,7 @@ def draft_reminders(state: GraphState) -> dict:
             }
         )
 
-    note = ""
-    if skipped:
-        note = f"Inka phone number nahi hai ya sahi nahi hai, isliye reminder nahi bana: {', '.join(skipped)}."
+    note = t("skipped_note", language, names=", ".join(skipped)) if skipped else ""
     return {"reminders": reminders, "reply": note}
 
 
@@ -473,24 +486,24 @@ def _result(reminder: dict, status: str, detail: str, link: str | None = None) -
     }
 
 
-def _send_one(reminder: dict) -> dict:
+def _send_one(reminder: dict, language: str) -> dict:
     """Handles one APPROVED reminder: sends it, or gives a wa.me link."""
     if not is_valid_stored_number(reminder["phone"]):
         db.update_reminder_status(reminder["reminder_id"], "failed")
-        return _result(reminder, "failed", "Phone number sahi nahi hai, isliye nahi bheja.")
+        return _result(reminder, "failed", t("res_invalid_phone", language))
 
     if not cloud_api_configured():
         # No automatic sending set up: the shopkeeper taps the link to send
-        return _result(reminder, "approved", "Approved. Link par tap karke WhatsApp se bhejiye.", reminder["link"])
+        return _result(reminder, "approved", t("res_link", language), reminder["link"])
 
     outcome = send_template_message(
         reminder["phone"], reminder["customer_name"], format_rupees(reminder["amount"]), SHOP_NAME
     )
     if outcome.ok:
         db.update_reminder_status(reminder["reminder_id"], "sent")
-        return _result(reminder, "sent", "WhatsApp se bhej diya.")
+        return _result(reminder, "sent", t("res_sent", language))
     db.update_reminder_status(reminder["reminder_id"], "failed")
-    return _result(reminder, "failed", f"{outcome.detail}. Aap link se khud bhej sakte hain.", reminder["link"])
+    return _result(reminder, "failed", t("res_failed_link", language, reason=outcome.detail), reminder["link"])
 
 
 def send_whatsapp(state: GraphState) -> dict:
@@ -499,21 +512,22 @@ def send_whatsapp(state: GraphState) -> dict:
     With the Cloud API set up we send the template; if that fails, or it
     is not set up, the shopkeeper gets wa.me links instead.
     """
+    language = _lang(state)
     reminders = state.get("reminders") or []
     approved = set(state.get("approved") or [])
     note = state.get("reply") or ""
     if not reminders:
-        return _reply(note or NO_REMINDERS_REPLY)
+        return _reply(note or t("no_reminders", language))
 
     results = []
     for reminder in reminders:
         if reminder["reminder_id"] in approved:
-            results.append(_send_one(reminder))
+            results.append(_send_one(reminder, language))
         else:
-            results.append(_result(reminder, "rejected", "Reject kiya, bheja nahi."))
+            results.append(_result(reminder, "rejected", t("res_rejected", language)))
 
     lines = [f"- **{r['customer_name']}**: {r['detail']}" for r in results]
-    text = "Reminders ka result:\n" + "\n".join(lines)
+    text = t("results_header", language) + "\n" + "\n".join(lines)
     if note:
         text += f"\n\n{note}"
     return {"sent_results": results, **_reply(text)}
@@ -524,10 +538,4 @@ def send_whatsapp(state: GraphState) -> dict:
 # ======================================================================
 def unclear(state: GraphState) -> dict:
     """The message could not be understood, so we show what the shopkeeper can say."""
-    return _reply(
-        "Mujhe samajh nahi aaya. Aap ye try kar sakte hain:\n"
-        "- 'Sharma ji ko 2 kg dal udhaar'\n"
-        "- 'Gupta ne 500 diye'\n"
-        "- 'Sabse zyada kiska baaki hai?'\n"
-        "- 'Reminders bhejo'"
-    )
+    return _reply(t("unclear", _lang(state)))

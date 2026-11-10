@@ -13,6 +13,7 @@ class GraphState(TypedDict, total=False):
     """All the fields the graph uses. total=False means every field is optional."""
 
     user_message: str          # what the shopkeeper just typed
+    language: str              # reply language chosen on the website: en, hi or mr
     intent: str                # add_entry, ask_question, send_reminders, update_phone, unclear
     entries: list[dict]        # entries read from the message (credit or payment)
     pending_entries: list[dict]  # incomplete entries waiting for a clarification answer

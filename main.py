@@ -5,6 +5,7 @@
 #
 # Run:  python main.py              (continues the chat called "terminal")
 #       python main.py --thread abc (use another chat)
+#       python main.py --lang hi    (replies in Hindi; en = English, mr = Marathi)
 
 import argparse
 import logging
@@ -13,6 +14,7 @@ import sys
 from app import database as db
 from app import service
 from app.formatting import format_rupees
+from app.i18n import LANGUAGES
 from app.tracing import flush_tracing
 
 EXIT_WORDS = {"exit", "quit", "q", "bye"}
@@ -37,30 +39,32 @@ def ask_approvals(approval: dict) -> list[dict]:
     return decisions
 
 
-def handle_result(result: dict, thread_id: str) -> None:
+def handle_result(result: dict, thread_id: str, language: str) -> None:
     """Prints the result. If reminders wait for approval, asks and resumes."""
     print_result(result)
     if result["approval"]:
         decisions = ask_approvals(result["approval"])
-        print_result(service.resume(thread_id, decisions))
+        print_result(service.resume(thread_id, decisions, language))
 
 
 def main() -> None:
     """Runs the chat loop until the user types exit."""
     parser = argparse.ArgumentParser(description="HisaabKitaab terminal chat")
     parser.add_argument("--thread", default="terminal", help="conversation id (default: terminal)")
-    thread_id = parser.parse_args().thread
+    parser.add_argument("--lang", default="en", choices=LANGUAGES, help="reply language: en, hi or mr")
+    args = parser.parse_args()
+    thread_id, language = args.thread, args.lang
 
     logging.basicConfig(level=logging.WARNING)
     db.init_db()
     service.get_graph()
 
-    print("HisaabKitaab: apna udhaar likhiye ya sawaal poochiye. (exit likh kar band karein)")
+    print("HisaabKitaab: type your udhaar notes or ask a question. (type exit to quit)")
     # If the last session stopped while waiting for approval, continue it first
     waiting = service.pending_approval(thread_id)
     if waiting:
         print("\nPichle reminders abhi approval ka intezaar kar rahe hain.")
-        handle_result({"reply": "", "approval": waiting, "sent_results": []}, thread_id)
+        handle_result({"reply": "", "approval": waiting, "sent_results": []}, thread_id, language)
 
     try:
         while True:
@@ -68,7 +72,7 @@ def main() -> None:
             if message.lower() in EXIT_WORDS:
                 break
             if message:
-                handle_result(service.chat(message, thread_id), thread_id)
+                handle_result(service.chat(message, thread_id, language), thread_id, language)
     except (KeyboardInterrupt, EOFError):
         print()
     finally:

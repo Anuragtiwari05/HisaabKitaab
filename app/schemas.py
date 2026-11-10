@@ -56,7 +56,7 @@ class Understanding(BaseModel):
 class ItemLine(BaseModel):
     """One item in a credit entry, like '2 kg dal'."""
 
-    name: str = Field(description="Item name in simple English, e.g. dal, oil, rice, sugar")
+    name: str = Field(description="Item name as the owner said it, in Roman letters, e.g. dal, chawal, tel, cheeni")
     quantity: float | None = Field(default=None, description="How many units, e.g. 2. Null if not said.")
     unit: str | None = Field(default=None, description="Unit like kg, g, litre, ml, piece, dozen, packet. Null if not said.")
 
@@ -68,10 +68,16 @@ class ExtractedEntry(BaseModel):
     type: EntryType = Field(
         description="credit when the customer took goods on udhaar, payment when the customer paid money"
     )
-    items: list[ItemLine] = Field(default_factory=list, description="Goods taken. Empty for payments.")
+    items: list[ItemLine] = Field(
+        default_factory=list,
+        description="ALL the goods this amount is for (several items can share one entry). Empty for payments.",
+    )
     amount: int | None = Field(
         default=None,
-        description="Whole rupees, ONLY if the shopkeeper clearly said it. Never calculate or guess. Null otherwise.",
+        description=(
+            "Whole rupees, ONLY if the owner clearly said it. If one total was said for several items, "
+            "this is that ONE total for the whole entry (never split it). Never calculate or guess. Null otherwise."
+        ),
     )
     phone: str | None = Field(default=None, description="Customer phone number if mentioned, else null")
 

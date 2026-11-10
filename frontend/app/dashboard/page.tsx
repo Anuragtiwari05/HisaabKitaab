@@ -1,109 +1,197 @@
 "use client";
 
 // dashboard/page.tsx
-// Job of this file: the Dashboard screen. The big numbers (total udhaar,
-// how many customers owe, how many are overdue), the top 5 dues and the
-// overdue list, all loaded at the same time.
+// Job of this file: the Dashboard screen.
+//   1. A period filter (7, 14 or 30 days) that applies to both charts.
+//   2. The headline numbers: total udhaar outstanding (the one big figure),
+//      customers who owe, overdue customers, today's udhaar and payments.
+//   3. Two charts by day: udhaar given next to payments received, and how
+//      the total outstanding is growing.
+//   4. Two tables: the top 5 dues and the overdue customers.
 
-import type { ReactNode } from "react";
-import CustomerRow from "@/components/CustomerRow";
-import { EmptyState, ErrorBox, PageTitle, Skeleton } from "@/components/ui";
-import { getCustomers, getOverdue, getTopDues } from "@/lib/api";
-import { formatRupees } from "@/lib/format";
+import { useCallback, useState } from "react";
+import Chart, { type ChartPoint, type ChartSeries } from "@/components/Chart";
+import { Amount, EmptyState, ErrorBox, PageHeader, Panel, Segmented, Skeleton, Stat } from "@/components/ui";
+import { getCustomers, getDailyStats, getOverdue, getTopDues } from "@/lib/api";
+import { formatDay, formatDayLong, formatRupees } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
 
-/** Loads the three things the dashboard needs at the same time. */
-async function loadDashboard() {
+type Range = 7 | 14 | 30;
+const RANGES: Range[] = [7, 14, 30];
+
+/** Loads the lists the dashboard needs at the same time. */
+async function loadLists() {
   const [customers, topDues, overdue] = await Promise.all([getCustomers(), getTopDues(5), getOverdue()]);
   return { customers, topDues, overdue };
 }
 
-/** A card with one big number. */
-function StatCard({ label, value, tone }: { label: string; value: string; tone: "red" | "plain" }) {
-  return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <p className="text-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-extrabold tabular-nums ${tone === "red" ? "text-credit" : "text-ink"}`}>{value}</p>
-    </div>
-  );
-}
-
-/** A titled group of rows. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-6">
-      <h2 className="mb-3 text-lg font-bold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 export default function DashboardPage() {
-  const { data, error, loading, reload } = useAsync(loadDashboard);
+  const { t, locale } = useI18n();
+  const [days, setDays] = useState<Range>(14);
 
-  // Only customers who really owe money count
-  const owing = (data?.customers ?? []).filter((customer) => customer.balance > 0);
-  const totalOutstanding = owing.reduce((sum, customer) => sum + customer.balance, 0);
+  const lists = useAsync(loadLists);
+  // A new loader (and so a new request) is made whenever the period changes
+  const loadSeries = useCallback(() => getDailyStats(days), [days]);
+  const stats = useAsync(loadSeries);
+
+  const owing = (lists.data?.customers ?? []).filter((customer) => customer.balance > 0);
+  const series = stats.data ?? [];
+  const today = series[series.length - 1];
+
+  const points = (values: (point: (typeof series)[number]) => Record<string, number>): ChartPoint[] =>
+    series.map((point) => ({
+      key: point.date,
+      label: formatDay(point.date, locale),
+      longLabel: formatDayLong(point.date, locale),
+      values: values(point),
+    }));
+
+  const dailySeries: ChartSeries[] = [
+    { key: "credit", name: t("chart.given"), color: "var(--color-chart-credit)" },
+    { key: "payment", name: t("chart.received"), color: "var(--color-chart-payment)" },
+  ];
+  const outstandingSeries: ChartSeries[] = [
+    { key: "outstanding", name: t("chart.outstanding"), color: "var(--color-chart-line)" },
+  ];
+
+  const retryAll = () => {
+    lists.reload();
+    stats.reload();
+  };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-5">
-      <PageTitle title="Dashboard" subtitle="Dukaan ka poora haal ek nazar mein" />
+    <div className="mx-auto max-w-6xl px-4 py-5">
+      <PageHeader title={t("dashboard.title")} subtitle={t("dashboard.subtitle")} />
 
-      {loading && !data && (
-        <div role="status" aria-label="Loading" className="space-y-3">
-          <Skeleton className="h-24" />
-          <div className="grid grid-cols-2 gap-3">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </div>
-          <Skeleton className="h-48" />
+      {/* One row of filters above everything it controls */}
+      <div className="mb-4">
+        <Segmented
+          label={t("dashboard.range")}
+          value={days}
+          onChange={setDays}
+          options={RANGES.map((range) => ({ value: range, label: t("dashboard.lastDays", { days: range }) }))}
+        />
+      </div>
+
+      {(lists.error !== undefined || stats.error !== undefined) && (
+        <div className="mb-4">
+          <ErrorBox error={lists.error ?? stats.error} onRetry={retryAll} />
         </div>
       )}
-      {error && <ErrorBox message={error} onRetry={reload} />}
 
-      {data && (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <StatCard label="Total udhaar baaki" value={formatRupees(totalOutstanding)} tone="red" />
-            </div>
-            <StatCard label="Customers jinka baaki hai" value={String(owing.length)} tone="plain" />
-            <StatCard label="Overdue customers" value={String(data.overdue.length)} tone={data.overdue.length > 0 ? "red" : "plain"} />
+      {/* Headline numbers */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel>
+          {today ? (
+            <Stat hero label={t("dashboard.outstanding")} value={formatRupees(today.outstanding)} tone="red" />
+          ) : (
+            <Skeleton className="h-20" />
+          )}
+        </Panel>
+        <Panel className="lg:col-span-2">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <Stat label={t("dashboard.owing")} value={lists.data ? owing.length : "-"} />
+            <Stat
+              label={t("dashboard.overdue")}
+              value={lists.data ? lists.data.overdue.length : "-"}
+              tone={lists.data && lists.data.overdue.length > 0 ? "red" : "plain"}
+            />
+            <Stat label={t("dashboard.todayGiven")} value={today ? formatRupees(today.credit) : "-"} tone="red" />
+            <Stat label={t("dashboard.todayReceived")} value={today ? formatRupees(today.payment) : "-"} tone="green" />
           </div>
+        </Panel>
+      </div>
 
-          <Section title="Sabse zyada baaki (Top 5)">
-            {data.topDues.length === 0 ? (
-              <EmptyState title="Kisi ka baaki nahi" text="Jab koi udhaar likhenge, top 5 yahan dikhenge." />
-            ) : (
-              <ul className="space-y-3">
-                {data.topDues.map((customer) => (
-                  <li key={customer.id}>
-                    <CustomerRow name={customer.name} detail={customer.phone ? "Phone saved" : "Phone nahi"} balance={customer.balance} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
+      {/* Charts. While reloading, the old chart stays visible and fades a little */}
+      <div className={`mt-4 grid gap-4 lg:grid-cols-2 ${stats.loading && stats.data ? "opacity-60" : ""}`}>
+        <Panel>
+          {stats.data ? (
+            <Chart
+              kind="bars"
+              title={t("dashboard.chartDaily")}
+              series={dailySeries}
+              points={points((p) => ({ credit: p.credit, payment: p.payment }))}
+              showNet
+            />
+          ) : (
+            <Skeleton className="h-72" />
+          )}
+        </Panel>
+        <Panel>
+          {stats.data ? (
+            <Chart
+              kind="line"
+              title={t("dashboard.chartOutstanding")}
+              series={outstandingSeries}
+              points={points((p) => ({ outstanding: p.outstanding }))}
+            />
+          ) : (
+            <Skeleton className="h-72" />
+          )}
+        </Panel>
+      </div>
 
-          <Section title="Overdue (bahut din se payment nahi)">
-            {data.overdue.length === 0 ? (
-              <EmptyState title="Koi overdue nahi" text="Sab customers time par hain. Bahut badhiya!" />
-            ) : (
-              <ul className="space-y-3">
-                {data.overdue.map((customer) => (
-                  <li key={customer.id}>
-                    <CustomerRow
-                      name={customer.name}
-                      detail={`${customer.days_overdue ?? 0} din se payment nahi`}
-                      balance={customer.balance}
-                    />
-                  </li>
+      {/* Tables */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Panel title={t("dashboard.topDues")} flush>
+          {!lists.data ? (
+            <Skeleton className="m-4 h-40" />
+          ) : lists.data.topDues.length === 0 ? (
+            <EmptyState title={t("dashboard.emptyTop")} text="" />
+          ) : (
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className="th w-12">{t("dashboard.colRank")}</th>
+                  <th className="th">{t("khata.colCustomer")}</th>
+                  <th className="th text-right">{t("khata.colBalance")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lists.data.topDues.map((customer, index) => (
+                  <tr key={customer.id}>
+                    <td className="td text-muted tabular-nums">{index + 1}</td>
+                    <td className="td font-semibold">{customer.name}</td>
+                    <td className="td text-right">
+                      <Amount value={customer.balance} />
+                    </td>
+                  </tr>
                 ))}
-              </ul>
-            )}
-          </Section>
-        </>
-      )}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+
+        <Panel title={t("dashboard.overdueList")} flush>
+          {!lists.data ? (
+            <Skeleton className="m-4 h-40" />
+          ) : lists.data.overdue.length === 0 ? (
+            <EmptyState title={t("dashboard.emptyOverdue")} text="" />
+          ) : (
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <th className="th">{t("khata.colCustomer")}</th>
+                  <th className="th">{t("khata.colLastPayment")}</th>
+                  <th className="th text-right">{t("khata.colBalance")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lists.data.overdue.map((customer) => (
+                  <tr key={customer.id}>
+                    <td className="td font-semibold">{customer.name}</td>
+                    <td className="td text-muted">{t("dashboard.noDay", { days: customer.days_overdue ?? 0 })}</td>
+                    <td className="td text-right">
+                      <Amount value={customer.balance} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

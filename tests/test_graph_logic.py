@@ -34,7 +34,7 @@ def test_missing_credit_amount_asks_a_question_with_items() -> None:
 
 def test_missing_payment_amount_asks_how_much() -> None:
     question = review_entries([payment(amount=None)])
-    assert question and "Gupta" in question and "kitne rupaye" in question
+    assert question and "Gupta" in question and "pay" in question
 
 
 def test_no_entries_asks_for_a_clearer_message() -> None:

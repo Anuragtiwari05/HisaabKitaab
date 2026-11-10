@@ -2,9 +2,6 @@
 // Job of this file: check Indian mobile numbers in the browser.
 // The backend checks again, this is only to give quick feedback while typing.
 
-/** Message shown when the number is not valid. */
-export const PHONE_HELP = "10 digit ka number likhiye jo 6, 7, 8 ya 9 se shuru ho.";
-
 /**
  * Returns the 10 digit number if the text is a valid Indian mobile number,
  * otherwise null. Spaces, dashes, +91 and a leading 0 are allowed.

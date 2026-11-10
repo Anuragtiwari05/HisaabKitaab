@@ -2,13 +2,14 @@
 // Job of this file: one small hook that loads data from the backend and
 // tells the page whether it is loading, failed, or ready.
 // It also gives a reload() function for the "Try again" button.
+// While reloading it keeps the old data on screen, so nothing jumps.
 
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage } from "./api";
 
 interface AsyncState<T> {
   data?: T;
-  error?: string;
+  /** The error that was thrown (turn it into text with errorKey). */
+  error?: unknown;
   loading: boolean;
 }
 
@@ -29,14 +30,14 @@ export function useAsync<T>(load: () => Promise<T>) {
         if (!cancelled) setState({ data, loading: false });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setState({ error: errorMessage(error), loading: false });
+        if (!cancelled) setState((previous) => ({ data: previous.data, error, loading: false }));
       });
     return () => {
       cancelled = true;
     };
   }, [load, attempt]);
 
-  /** Loads again and shows the loading skeleton while waiting. */
+  /** Loads again, keeping the current data visible while waiting. */
   const reload = useCallback(() => {
     setState((previous) => ({ data: previous.data, loading: true }));
     setAttempt((count) => count + 1);

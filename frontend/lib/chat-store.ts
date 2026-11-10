@@ -3,10 +3,13 @@
 // cards) in one place OUTSIDE the pages. That way the chat is still there
 // when the shopkeeper opens Khata and comes back, and it is saved in the
 // browser so a page refresh does not lose the conversation either.
+// It also runs voice notes: the recorded audio goes to the backend, the
+// words that were heard appear as the shopkeeper's message, then the reply.
 // Pages read it with the useChat() hook.
 
 import { useSyncExternalStore } from "react";
-import { errorMessage, sendChat, sendDecisions } from "./api";
+import { ApiError, errorKey, sendChat, sendDecisions, sendVoice } from "./api";
+import { currentLang, type Key } from "./i18n";
 import type { ApprovalReminder, ChatResponse, SendResult } from "./types";
 
 const STORAGE_KEY = "hisaabkitaab-chat";
@@ -21,14 +24,21 @@ export interface ApprovalState {
   submitted: boolean;
 }
 
-/** One bubble in the chat. */
+/** One message in the chat. */
 export interface ChatItem {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** When it was sent (milliseconds). Older saved chats may not have it. */
+  at?: number;
+  /** True when the text was spoken (a voice note) and not typed. */
+  voice?: boolean;
   approval?: ApprovalState;
   results?: SendResult[];
 }
+
+/** What the assistant is doing while we wait: listening to a voice note, or working on the words. */
+export type Phase = "idle" | "listening" | "understanding";
 
 export interface ChatState {
   /** Identifies the conversation on the backend (it remembers clarifications by this). */
@@ -36,12 +46,17 @@ export interface ChatState {
   items: ChatItem[];
   /** True while we wait for the backend. */
   busy: boolean;
-  /** A friendly error message, shown with a "Try again" button. */
-  error: string | null;
+  phase: Phase;
+  /** The translation key of the error message. */
+  error: Key | null;
+  /** True when "Try again" makes sense for this error (not for "no speech" or "permission denied"). */
+  canRetry: boolean;
 }
 
+const EMPTY: Omit<ChatState, "threadId" | "items"> = { busy: false, phase: "idle", error: null, canRetry: false };
+
 // What the server renders (it has no browser storage): an empty chat
-const SERVER_STATE: ChatState = { threadId: "", items: [], busy: false, error: null };
+const SERVER_STATE: ChatState = { threadId: "", items: [], ...EMPTY };
 
 let state: ChatState | null = null;
 // What the "Try again" button should do. Functions cannot be saved, so it lives here.
@@ -62,13 +77,13 @@ function loadState(): ChatState {
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<ChatState>;
       if (typeof parsed.threadId === "string" && Array.isArray(parsed.items)) {
-        return { threadId: parsed.threadId, items: parsed.items, busy: false, error: null };
+        return { threadId: parsed.threadId, items: parsed.items, ...EMPTY };
       }
     }
   } catch {
     // Storage blocked or broken data: just start a new chat
   }
-  return { threadId: makeId(), items: [], busy: false, error: null };
+  return { threadId: makeId(), items: [], ...EMPTY };
 }
 
 function current(): ChatState {
@@ -98,8 +113,8 @@ export function useChat(): ChatState {
   return useSyncExternalStore(subscribe, current, () => SERVER_STATE);
 }
 
-function addItem(item: Omit<ChatItem, "id">): void {
-  update({ items: [...current().items, { id: makeId(), ...item }] });
+function addItem(item: Omit<ChatItem, "id" | "at">): void {
+  update({ items: [...current().items, { id: makeId(), at: Date.now(), ...item }] });
 }
 
 /** True if this approval is already on screen and not decided yet. */
@@ -113,7 +128,7 @@ function alreadyAskingFor(reminders: ApprovalReminder[]): boolean {
   );
 }
 
-/** Shows the backend's answer as an assistant bubble. */
+/** Shows the backend's answer as an assistant message. */
 function addAssistantReply(response: ChatResponse): void {
   const showCard = response.approval !== null && !alreadyAskingFor(response.approval.reminders);
   addItem({
@@ -127,16 +142,21 @@ function addAssistantReply(response: ChatResponse): void {
   });
 }
 
+/** Shows an error. The retry button appears only when a retry action is set. */
+function fail(key: Key): void {
+  update({ busy: false, phase: "idle", error: key, canRetry: retryAction !== null });
+}
+
 /** Sends a message to the backend and shows the answer (or an error). */
 async function deliver(text: string): Promise<void> {
-  update({ busy: true, error: null });
+  update({ busy: true, phase: "idle", error: null, canRetry: false });
   retryAction = null;
   try {
-    addAssistantReply(await sendChat(text, current().threadId));
-    update({ busy: false });
+    addAssistantReply(await sendChat(text, current().threadId, currentLang()));
+    update({ busy: false, phase: "idle" });
   } catch (error) {
     retryAction = () => void deliver(text);
-    update({ busy: false, error: errorMessage(error) });
+    fail(errorKey(error));
   }
 }
 
@@ -146,6 +166,38 @@ export function sendMessage(text: string): void {
   if (!message || current().busy) return;
   addItem({ role: "user", text: message });
   void deliver(message);
+}
+
+/**
+ * The shopkeeper recorded a voice note. First we "listen" (upload and write down
+ * the words), then the words appear as the shopkeeper's message and the assistant
+ * "understands" them like any typed message.
+ */
+export async function sendVoiceNote(audio: Blob): Promise<void> {
+  if (current().busy) return;
+  update({ busy: true, phase: "listening", error: null, canRetry: false });
+  retryAction = null;
+  try {
+    const response = await sendVoice(audio, current().threadId, currentLang(), (transcript) => {
+      addItem({ role: "user", text: transcript, voice: true });
+      update({ phase: "understanding" });
+    });
+    addAssistantReply(response);
+    update({ busy: false, phase: "idle" });
+  } catch (error) {
+    // The words were heard (ApiError.detail holds them) but the answer failed: retry with the text.
+    // Otherwise the audio never produced words, so retry means sending the recording again.
+    const heard = error instanceof ApiError ? error.detail : null;
+    const retryable = !(error instanceof ApiError) || ["network", "timeout", "busy", "server", "voiceUnavailable"].includes(error.code);
+    retryAction = retryable ? (heard ? () => void deliver(heard) : () => void sendVoiceNote(audio)) : null;
+    fail(errorKey(error));
+  }
+}
+
+/** Shows a problem that happened before any audio was sent (for example the microphone was refused). */
+export function reportProblem(key: Key): void {
+  retryAction = null;
+  fail(key);
 }
 
 /** Runs the last failed action again ("Try again" button). */
@@ -175,10 +227,10 @@ export async function submitDecisions(itemId: string): Promise<void> {
     approved: approval.choices[reminder.reminder_id] === "approve",
   }));
 
-  update({ busy: true, error: null });
+  update({ busy: true, phase: "idle", error: null, canRetry: false });
   retryAction = null;
   try {
-    const response = await sendDecisions(current().threadId, decisions);
+    const response = await sendDecisions(current().threadId, decisions, currentLang());
     update({
       items: current().items.map((candidate) =>
         candidate.id === itemId && candidate.approval
@@ -187,15 +239,15 @@ export async function submitDecisions(itemId: string): Promise<void> {
       ),
     });
     addAssistantReply(response);
-    update({ busy: false });
+    update({ busy: false, phase: "idle" });
   } catch (error) {
     retryAction = () => void submitDecisions(itemId);
-    update({ busy: false, error: errorMessage(error) });
+    fail(errorKey(error));
   }
 }
 
 /** Starts a brand new conversation (new thread_id, empty chat). */
 export function startNewChat(): void {
   retryAction = null;
-  update({ threadId: makeId(), items: [], busy: false, error: null });
+  update({ threadId: makeId(), items: [], ...EMPTY });
 }
