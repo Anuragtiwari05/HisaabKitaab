@@ -1,0 +1,26 @@
+# Files that must never go into the Docker image
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local environments and caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend dependencies and build output (the Dockerfile builds them itself)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Not needed to run the app
+.git/
+.gitignore
+tests/
+evals/
+data/
+main.py

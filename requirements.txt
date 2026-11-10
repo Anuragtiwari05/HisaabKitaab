@@ -1,0 +1,24 @@
+# LangChain and the Gemini connector
+langchain-core>=1.0,<2
+langchain-google-genai>=4.0,<5
+pydantic>=2.5,<3
+
+# LangGraph, and saving paused graphs (shopkeeper approval) in PostgreSQL
+langgraph>=1.0,<2
+langgraph-checkpoint-postgres>=3.0,<4
+psycopg[binary]>=3.2,<4
+psycopg-pool>=3.2,<4
+
+# Reading .env and calling the WhatsApp Cloud API
+python-dotenv>=1.0,<2
+requests>=2.31,<3
+
+# Backend API for the frontend
+fastapi>=0.110
+uvicorn>=0.29
+
+# Tracing (optional at run time)
+langfuse>=3.0,<6
+
+# Tests
+pytest>=8.0

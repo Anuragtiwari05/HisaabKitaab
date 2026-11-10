@@ -1,0 +1,39 @@
+# render.yaml
+# Render Blueprint: one web service (backend and website together),
+# built from the Dockerfile. Secret values are NOT stored here:
+# "sync: false" means Render asks you for each value in its dashboard.
+
+services:
+  - type: web
+    name: hisaabkitaab
+    runtime: docker
+    region: ohio
+    plan: free
+    dockerfilePath: ./Dockerfile
+    # Render calls this URL to know the service is alive
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CHAT_MODEL
+        sync: false
+      - key: SHOP_NAME
+        sync: false
+      - key: OVERDUE_DAYS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TEMPLATE_NAME
+        sync: false
+      - key: WHATSAPP_TEMPLATE_LANG
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        sync: false

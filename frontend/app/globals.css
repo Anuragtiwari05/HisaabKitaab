@@ -1,0 +1,75 @@
+/* globals.css
+   Job of this file: the look of the whole app in one place.
+   All colours are defined once below as "tokens", so changing the accent
+   colour only needs a change here. Tailwind turns them into classes such as
+   bg-brand, text-ink, border-line. */
+
+@import "tailwindcss";
+
+@theme {
+  /* The one warm accent colour: a deep green (money and WhatsApp feel) */
+  --color-brand: #0d6e4a;
+  --color-brand-dark: #095238;
+  --color-brand-soft: #e6f3ec;
+
+  /* Text and backgrounds: white and light gray, near-black text */
+  --color-ink: #14181f;
+  --color-muted: #566070;
+  --color-line: #e2e5e9;
+  --color-canvas: #f4f5f6;
+  --color-surface: #ffffff;
+
+  /* Credit (udhaar) is a soft red, payments are green */
+  --color-credit: #b83a2e;
+  --color-credit-soft: #fcebe9;
+  --color-payment: #17794a;
+  --color-payment-soft: #e3f4ea;
+
+  /* Used for warnings and "approved" badges */
+  --color-warn: #8a5a00;
+  --color-warn-soft: #fff4d6;
+  --color-info: #1f5fa8;
+  --color-info-soft: #e5f0fb;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", Arial, sans-serif;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  /* Never smaller than 16px, so it is easy to read (and iPhones do not zoom in) */
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A clear green outline for keyboard users on every clickable thing */
+:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* Small bouncing dots for the "typing..." indicator */
+@keyframes hk-bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+  40% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* Sheet that slides up from the bottom on phones */
+@keyframes hk-slide-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
