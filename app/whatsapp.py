@@ -9,7 +9,6 @@
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime
 from urllib.parse import quote
 
 import requests
@@ -20,16 +19,11 @@ from app.config import (
     WHATSAPP_TEMPLATE_NAME,
     WHATSAPP_TOKEN,
 )
-from app.formatting import now_ist
 
 logger = logging.getLogger(__name__)
 
 GRAPH_API_URL = "https://graph.facebook.com/v21.0"
 REQUEST_TIMEOUT_SECONDS = 15
-
-# Reminders may only go out between 9 AM and 8 PM Indian time
-SEND_START_HOUR = 9
-SEND_END_HOUR = 20
 
 # A stored number looks like 91 followed by 10 digits starting with 6 to 9
 _STORED_NUMBER = re.compile(r"^91[6-9]\d{9}$")
@@ -63,12 +57,6 @@ def is_valid_stored_number(phone: str | None) -> bool:
 def build_wa_link(phone: str, message: str) -> str:
     """Builds a wa.me link that opens WhatsApp with the message ready to send."""
     return f"https://wa.me/{phone}?text={quote(message, safe='')}"
-
-
-def is_sending_time(now: datetime | None = None) -> bool:
-    """True between 9 AM and 8 PM Indian time, when reminders may be sent."""
-    current = now or now_ist()
-    return SEND_START_HOUR <= current.hour < SEND_END_HOUR
 
 
 def cloud_api_configured() -> bool:

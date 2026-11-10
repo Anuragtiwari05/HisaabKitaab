@@ -26,7 +26,6 @@ from app.tools import TOOLS
 from app.whatsapp import (
     build_wa_link,
     cloud_api_configured,
-    is_sending_time,
     is_valid_stored_number,
     normalize_phone,
     send_template_message,
@@ -496,10 +495,9 @@ def _send_one(reminder: dict) -> dict:
 
 def send_whatsapp(state: GraphState) -> dict:
     """
-    Step 11: sends only the approved reminders.
-    - Outside 9 AM to 8 PM IST nothing is sent: they stay approved.
-    - With the Cloud API set up we send the template; if that fails, or it
-      is not set up, the shopkeeper gets wa.me links instead.
+    Step 11: sends only the approved reminders, right away.
+    With the Cloud API set up we send the template; if that fails, or it
+    is not set up, the shopkeeper gets wa.me links instead.
     """
     reminders = state.get("reminders") or []
     approved = set(state.get("approved") or [])
@@ -507,20 +505,15 @@ def send_whatsapp(state: GraphState) -> dict:
     if not reminders:
         return _reply(note or NO_REMINDERS_REPLY)
 
-    can_send_now = is_sending_time()
     results = []
     for reminder in reminders:
-        if reminder["reminder_id"] not in approved:
-            results.append(_result(reminder, "rejected", "Reject kiya, bheja nahi."))
-        elif not can_send_now:
-            results.append(_result(reminder, "approved", "Approved hai, par abhi nahi bheja."))
-        else:
+        if reminder["reminder_id"] in approved:
             results.append(_send_one(reminder))
+        else:
+            results.append(_result(reminder, "rejected", "Reject kiya, bheja nahi."))
 
     lines = [f"- **{r['customer_name']}**: {r['detail']}" for r in results]
     text = "Reminders ka result:\n" + "\n".join(lines)
-    if approved and not can_send_now:
-        text += "\n\nReminder sirf subah 9 baje se shaam 8 baje ke beech bheje jaate hain."
     if note:
         text += f"\n\n{note}"
     return {"sent_results": results, **_reply(text)}

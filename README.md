@@ -212,7 +212,7 @@ Reminders are never sent without approval, and never to an invalid number.
   ```
 
   Success sets the status to `sent`. If sending fails, the status is `failed` and the `wa.me` link is returned as a fallback.
-- **Sending hours:** reminders go out only between 9 AM and 8 PM Indian time. Outside those hours nothing is sent and no link is offered. The reminders stay `approved` and the reply says so. Ask for reminders again during the day.
+- **No time limit:** approved reminders go out (or get their link) immediately, at any hour.
 
 Reminder statuses: `drafted`, `approved`, `rejected`, `sent`, `failed`.
 
@@ -226,7 +226,7 @@ python -m evals.evaluate
 
 The script pauses between messages because the free Gemini plan allows about 15 requests per minute, so a full run takes a few minutes. Last run: **25 of 25 correct (100%)**.
 
-**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the sending window, the `check_entries` rules and the routing functions. They need no internet, no database and no API key.
+**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules and the routing functions. They need no internet, no database and no API key.
 
 ```powershell
 python -m pytest
@@ -258,6 +258,6 @@ docker run --rm -p 8000:8000 --env-file .env hisaabkitaab
 - **Prices are rough.** The built-in price list holds 25 items with typical prices, not live market rates. The reply always says when an amount came from the list. Unknown items or units always lead to a question.
 - **Names depend on the AI.** The model may shorten a name (for example "ZZ Test Ravi" became "Ravi"). A name must match an existing customer, ignoring capitals and words like "ji".
 - **Whole rupees only.** Amounts are stored as integers.
-- **Reminders are not de-duplicated.** Asking for reminders twice drafts them twice. Reminders approved outside sending hours are not sent later by themselves.
+- **Reminders are not de-duplicated.** Asking for reminders twice drafts them twice.
 - **Cloud API is untested here.** Sending through the WhatsApp Cloud API needs your own Meta business account and approved template. The code path follows the Cloud API documentation, but it was only tested with `wa.me` links.
 - **Chat history is kept per browser.** The conversation id lives in the browser, so another device starts a new conversation (the ledger itself is shared).

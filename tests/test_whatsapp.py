@@ -1,16 +1,14 @@
 # test_whatsapp.py
-# Tests for phone validation, wa.me links and the 9 AM to 8 PM sending window.
+# Tests for phone validation, wa.me links, the Cloud API switch and rupee formatting.
 
-from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from app.formatting import IST, format_rupees
+from app.formatting import format_rupees
 from app.whatsapp import (
     build_wa_link,
     cloud_api_configured,
-    is_sending_time,
     is_valid_stored_number,
     normalize_phone,
 )
@@ -55,14 +53,6 @@ def test_wa_link_encodes_the_message() -> None:
     # No raw spaces or newlines, and decoding gives back the exact message
     assert " " not in link and "\n" not in link
     assert parse_qs(parsed.query)["text"] == ["Namaste Sharma ji, Rs. 1,240 baaki hai & dhanyavaad!\nShukriya"]
-
-
-@pytest.mark.parametrize(
-    ("hour", "minute", "allowed"),
-    [(8, 59, False), (9, 0, True), (14, 30, True), (19, 59, True), (20, 0, False), (23, 0, False), (3, 0, False)],
-)
-def test_sending_window_is_9am_to_8pm_ist(hour: int, minute: int, allowed: bool) -> None:
-    assert is_sending_time(datetime(2026, 11, 11, hour, minute, tzinfo=IST)) is allowed
 
 
 def test_cloud_api_is_off_without_settings() -> None:
