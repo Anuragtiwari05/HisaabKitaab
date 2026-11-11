@@ -1,0 +1,204 @@
+{
+  "commons": [
+    {
+      "file": "/images/products/aloo-bhujia.webp",
+      "product": "Aloo bhujia",
+      "title": "Bikaneri bhujia in West Bengal, India, photographed by Yogabrata Chakraborty, on March 11, 2023.jpg",
+      "author": "Billjones94",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Bikaneri_bhujia_in_West_Bengal,_India,_photographed_by_Yogabrata_Chakraborty,_on_March_11,_2023.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/basmati-rice.webp",
+      "product": "Basmati rice",
+      "title": "Basmati rice in Bangladesh.jpg",
+      "author": "Mashkawat.ahsan",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Basmati_rice_in_Bangladesh.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/besan.webp",
+      "product": "Besan",
+      "title": "Gram flour AvL.jpg",
+      "author": "AlexanderVanLoon",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Gram_flour_AvL.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/butter-cookies.webp",
+      "product": "Butter cookies",
+      "title": "Danish butter cookies in container with wrappers, December 2009.jpg",
+      "author": "Constantin Barbu",
+      "license": "CC BY 2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Danish_butter_cookies_in_container_with_wrappers,_December_2009.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/chana-dal.webp",
+      "product": "Chana dal",
+      "title": "Chana Ko Dal.jpg",
+      "author": "Gaurav Dhwaj Khadka",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Chana_Ko_Dal.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/classic-salted-chips.webp",
+      "product": "Classic salted chips",
+      "title": "Jacket potato chips.jpg",
+      "author": "me",
+      "license": "CC0",
+      "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jacket_potato_chips.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/corn-puffs.webp",
+      "product": "Corn puffs",
+      "title": "Ostbager.jpg",
+      "author": "Nordelch",
+      "license": "CC BY 3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ostbager.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/cream-and-onion-chips.webp",
+      "product": "Cream and onion chips",
+      "title": "Lay's Sour Cream and Onion Potato Chips, Canada, 2026-02-15.jpg",
+      "author": "Chris Woodrich",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lay%27s_Sour_Cream_and_Onion_Potato_Chips,_Canada,_2026-02-15.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/cream-biscuits.webp",
+      "product": "Cream biscuits",
+      "title": "It's It ice cream sandwich 2021-07.png",
+      "author": "WhatamIdoing",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:It%27s_It_ice_cream_sandwich_2021-07.png",
+      "checked": true
+    },
+    {
+      "file": "/images/products/ghee.webp",
+      "product": "Ghee",
+      "title": "Butterschmalz-3.jpg",
+      "author": "Rainer Z ...",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Butterschmalz-3.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/jaggery.webp",
+      "product": "Jaggery",
+      "title": "Jaggery cubes.jpg",
+      "author": "Mangosapiens",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jaggery_cubes.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/jeera.webp",
+      "product": "Jeera",
+      "title": "Whole Cumin Seeds.jpg",
+      "author": "Misterneedlemouse",
+      "license": "CC0",
+      "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Whole_Cumin_Seeds.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/maida.webp",
+      "product": "Maida",
+      "title": "All-Purpose Flour (4107895947).jpg",
+      "author": "Veganbaking.net from USA",
+      "license": "CC BY-SA 2.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:All-Purpose_Flour_(4107895947).jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/masoor-dal.webp",
+      "product": "Masoor dal",
+      "title": "A mix of split lentils, masoor dal India.jpg",
+      "author": "jasleen_kaur from USA",
+      "license": "CC BY-SA 2.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:A_mix_of_split_lentils,_masoor_dal_India.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/peri-peri-chips.webp",
+      "product": "Peri peri chips",
+      "title": "45. Klèngkam 1.jpg",
+      "author": "Danangtrihartanto",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:45._Kl%C3%A8ngkam_1.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/salted-crackers.webp",
+      "product": "Salted crackers",
+      "title": "Freshippo milk salt soda crackers.jpg",
+      "author": "Fumikas Sagisavas",
+      "license": "CC0",
+      "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Freshippo_milk_salt_soda_crackers.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/sona-masoori-rice.webp",
+      "product": "Sona Masoori rice",
+      "title": "Uncooked rice.jpg",
+      "author": "Daniel Paullll",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Uncooked_rice.jpg",
+      "checked": true
+    },
+    {
+      "file": "/images/products/suji.webp",
+      "product": "Suji",
+      "title": "Sooji Halwa (Semolina Pudding).JPG",
+      "author": "Mdsmds0",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Sooji_Halwa_(Semolina_Pudding).JPG",
+      "checked": true
+    },
+    {
+      "file": "/images/products/toor-dal.webp",
+      "product": "Toor dal",
+      "title": "Tur Dal.JPG",
+      "author": "Miansari66",
+      "license": "Public domain",
+      "license_url": "",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Tur_Dal.JPG",
+      "checked": true
+    },
+    {
+      "file": "/images/products/turmeric-powder.webp",
+      "product": "Turmeric powder",
+      "title": "Kunyit Bubuk.jpg",
+      "author": "Herusutimbul",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Kunyit_Bubuk.jpg",
+      "checked": true
+    }
+  ]
+}
