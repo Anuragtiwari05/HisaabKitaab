@@ -73,6 +73,24 @@ WHATSAPP_TEMPLATE_LANG = os.getenv("WHATSAPP_TEMPLATE_LANG") or None
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY") or None
 
 
+# ---------- AI product pictures (optional) ----------
+# The Gemini image model that draws category and product pictures (python -m app.generate_images).
+# It uses the same GEMINI_API_KEY. Image models are paid: the free Gemini plan allows none.
+IMAGE_MODEL = os.getenv("IMAGE_MODEL") or "gemini-nano-banana-2.1"
+
+
+# ---------- Free delivery ----------
+# Orders of at least this many rupees get free delivery. The shop banner, the cart and
+# the checkout all read this one number. 0 switches the free delivery offer off.
+FREE_DELIVERY_ABOVE = int(os.getenv("FREE_DELIVERY_ABOVE") or "99")
+
+
+# ---------- Product photos (optional) ----------
+# Pexels (free stock photos) is used to find product and category photos.
+# Without a key, products show a letter tile and photos can still be uploaded.
+PEXELS_API_KEY = os.getenv("PEXELS_API_KEY") or None
+
+
 # ---------- Langfuse tracing (optional) ----------
 # Tracing is switched on only when BOTH keys are present.
 # The Langfuse library reads the keys and host from the environment itself.

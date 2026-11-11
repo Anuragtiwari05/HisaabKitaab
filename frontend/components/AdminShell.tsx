@@ -164,7 +164,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               href={link.href}
               aria-current={isActive(link.href) ? "page" : undefined}
               className={`flex min-h-11 items-center gap-3 rounded-md px-3 font-medium ${
-                isActive(link.href) ? "bg-sidebar-hover text-white" : "text-white/75 hover:bg-sidebar-hover hover:text-white"
+                isActive(link.href) ? "bg-primary text-on-primary" : "text-white/80 hover:bg-sidebar-hover hover:text-white"
               }`}
             >
               <link.Icon width={20} height={20} />

@@ -245,16 +245,17 @@ def test_too_many_orders_from_one_address(fake_db: FakeShopDb, anonymous_client)
 # ======================================================================
 # 3. The WhatsApp message and link
 # ======================================================================
-EXPECTED_MESSAGE = """New order #23 from HisaabKitaab
-Name: Rahul Tiwari
-Phone: 9876543210
+EXPECTED_MESSAGE = """*Sharma Kirana Store*
+*Order #23*
 
 1. Toor dal (1 kg) x 2 = Rs. 280
 2. Basmati rice (1 kg) x 1 = Rs. 85
 3. Masala chips (1 pack) x 3 = Rs. 30
 
-Total: Rs. 395
+*Total: Rs. 395*
 
+Name: Rahul Tiwari
+Phone: 9876543210
 Address: 12, Shanti Nagar, Andheri East
 Landmark: Near the temple
 Note: Please deliver after 6 PM"""
@@ -393,6 +394,8 @@ PUBLIC_ROUTES = {
     ("POST", "/api/admin/logout"),
     ("GET", "/api/admin/status"),
     ("GET", "/api/shop/catalogue"),
+    ("GET", "/api/images/{image_id}"),
+    ("GET", "/api/public/bill"),
     ("POST", "/api/orders"),
 }
 

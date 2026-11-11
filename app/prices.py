@@ -83,6 +83,9 @@ EXTRA_WORDS: dict[str, str] = {
     "dahi": "curd", "makhan": "butter",
     "mirch": "chilli", "mirchi": "chilli",
     "dhaniya": "coriander", "pani": "water", "paani": "water",
+    # Marathi words written in English letters
+    "tandul": "rice", "sakhar": "sugar", "mith": "salt", "kanda": "onion", "batata": "potato",
+    "pith": "atta",
 }
 
 # Units we understand: unit word -> (base unit, how many base units it is)
@@ -220,6 +223,11 @@ def product_keys(product: dict) -> set[str]:
     return {_word_key(word) for word in _product_words(product)}
 
 
+# Hinglish words that name ONE variety, not the whole kind. "basmati" means rice for the price list,
+# but a search for "basmati" must find only Basmati rice, not every rice product.
+VARIETY_WORDS = {"basmati"}
+
+
 def product_keywords(product: dict) -> str:
     """
     Extra search words for a product: every Hinglish spelling that means one
@@ -232,29 +240,52 @@ def product_keywords(product: dict) -> str:
     extra = [
         word
         for word in sorted(set(ALIASES) | set(EXTRA_WORDS))
-        if " " not in word and word not in own and _word_key(word) in keys
+        if " " not in word and word not in own and word not in VARIETY_WORDS and _word_key(word) in keys
     ]
     return " ".join(extra)
+
+
+def _search_words(text: str) -> list[str]:
+    """
+    The words of a search text, lowercase, in ANY script. Only ASCII punctuation is
+    removed, so Hindi and Marathi letters (including their vowel signs) stay whole.
+    """
+    return re.sub(r"[!-/:-@\[-`{-~]", " ", (text or "").lower()).split()
+
+
+def search_haystack(product: dict) -> str:
+    """
+    All the text a customer's search is matched against for one product: its English
+    name, its Hindi and Marathi names, its category names, and its Hinglish keywords.
+    """
+    parts = [
+        product.get("name"), product.get("name_hi"), product.get("name_mr"),
+        product.get("category_name"), product.get("category_name_hi"), product.get("category_name_mr"),
+        product_keywords(product),
+    ]
+    return " ".join(_singular(word) for part in parts for word in _search_words(part or ""))
 
 
 def search_products(query: str, products: list[dict]) -> list[dict]:
     """
     The products that match what a customer typed, in shop order. Every word
-    typed must be found in the product's name, category or Hinglish keywords.
-    'chawal' finds the rice products and 'daal' finds the dal products.
+    typed must be found in the product's name (English, Hindi or Marathi), category
+    or Hinglish keywords. 'chawal', 'rice' and 'चावल' all find the rice products, and
+    'daal' finds the dal products. The website applies the same rule (shop-search.ts).
     """
-    words = [_singular(word) for word in _normalize(query).split()]
+    words = [_singular(word) for word in _search_words(query)]
     if not words:
         return list(products)
-    found = []
-    for product in products:
-        text = " ".join(
-            [_normalize(product["name"]), _normalize(product.get("category_name") or ""), product_keywords(product)]
-        )
-        haystack = " ".join(_singular(word) for word in text.split())
-        if all(word in haystack for word in words):
-            found.append(product)
-    return found
+    return [product for product in products if all(word in search_haystack(product) for word in words)]
+
+
+def pick_name(item: dict, language: str) -> str:
+    """
+    The name to show for a product or category in a language ("en", "hi" or "mr").
+    If that translation is missing or empty, the English name is shown.
+    """
+    translated = (item.get(f"name_{language}") or "").strip() if language in ("hi", "mr") else ""
+    return translated or item["name"]
 
 
 def _parse_pack(unit_text: str) -> tuple[float, str]:

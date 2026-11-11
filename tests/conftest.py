@@ -56,3 +56,6 @@ def admin_client(anonymous_client):
     response = anonymous_client.post("/api/admin/login", json={"password": "test-password"})
     assert response.status_code == 200
     return anonymous_client
+
+os.environ["SHOP_NAME"] = "Sharma Kirana Store"
+os.environ["PEXELS_API_KEY"] = ""

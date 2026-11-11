@@ -111,6 +111,16 @@ export interface Decision {
 }
 
 /** One row of a bill: everything bought on one day. */
+/** Ready-made sharing data of a bill, made by the backend. */
+export interface BillShare {
+  /** The public read only link, valid for 30 days. */
+  url: string;
+  /** The finished WhatsApp text. */
+  text: string;
+  /** The wa.me link to the customer, or null when the customer has no valid phone number. */
+  whatsapp_url: string | null;
+}
+
 export interface BillPurchase {
   date: string;
   /** Items bought that day, comma separated (empty if only amounts were written). */
@@ -139,6 +149,8 @@ export interface Bill {
     total_paid: number;
     balance_due: number;
   };
+  /** Link, WhatsApp text and wa.me link. Only the shopkeeper's own bill has it, not the public one. */
+  share?: BillShare;
 }
 
 /** The answer to a voice note: the usual chat answer plus what was heard. */
@@ -156,6 +168,9 @@ export interface VoiceResponse extends ChatResponse {
 export interface ShopProduct {
   id: number;
   name: string;
+  /** The Hindi and Marathi names. null or empty means: show the English name. */
+  name_hi: string | null;
+  name_mr: string | null;
   /** For example "1 kg" or "1 pack". */
   unit: string;
   /** Whole rupees for ONE unit. */
@@ -163,12 +178,20 @@ export interface ShopProduct {
   is_available: boolean;
   /** Extra Hinglish search words, for example "chawal chaval" for rice. */
   keywords: string;
+  /** The id of the product photo (see imageUrl in api.ts), or null when it has none. */
+  image_id: number | null;
+  /** A picture file in the website's images folder, for example /images/products/toor-dal.webp (or null). */
+  static_image_url?: string | null;
 }
 
 export interface ShopCategory {
   id: number;
   name: string;
-  emoji: string;
+  name_hi: string | null;
+  name_mr: string | null;
+  image_id: number | null;
+  /** A picture file in the website's images folder, for example /images/categories/rice.webp (or null). */
+  static_image_url?: string | null;
   products: ShopProduct[];
 }
 
@@ -176,6 +199,10 @@ export interface ShopCategory {
 export interface ShopCatalogue {
   shop: { name: string };
   categories: ShopCategory[];
+  /** True when some photo comes from Pexels (the footer then links to Pexels). */
+  pexels_credit: boolean;
+  /** Orders of this many rupees or more get free delivery (0 means no offer). One number for the banner, cart and checkout. */
+  free_delivery_above: number;
 }
 
 /** What the customer typed in the checkout form. */
@@ -216,6 +243,8 @@ export interface PlacedOrderItem {
 export interface PlacedOrder {
   order_id: number;
   total: number;
+  /** The free delivery state of this order (see lib/delivery.ts). */
+  delivery: { enabled: boolean; free: boolean; remaining: number; progress: number };
   items: PlacedOrderItem[];
   whatsapp_url: string;
 }
@@ -229,22 +258,59 @@ export type PlaceOrderResult =
 
 // ----- shopkeeper side -----
 
-export interface AdminProduct {
+/** The photo of a product or category, with the credit for Pexels photos. */
+export interface PhotoInfo {
+  image_id: number | null;
+  /** A picture file in the images folder, shown when there is no database picture. */
+  static_image_url?: string | null;
+  /** "pexels", "upload" or "ai" (null when there is no photo). */
+  image_source: "pexels" | "upload" | "ai" | null;
+  image_photographer: string | null;
+  /** The Pexels page of the photo. */
+  image_url: string | null;
+}
+
+export interface AdminProduct extends PhotoInfo {
   id: number;
   category_id: number;
   name: string;
+  name_hi: string | null;
+  name_mr: string | null;
   price: number;
   unit: string;
   is_available: boolean;
   keywords: string;
 }
 
-export interface AdminCategory {
+export interface AdminCategory extends PhotoInfo {
   id: number;
   name: string;
-  emoji: string;
+  name_hi: string | null;
+  name_mr: string | null;
   sort_order: number;
   products: AdminProduct[];
+}
+
+/** One free photo found on Pexels. */
+export interface FreePhoto {
+  id: number;
+  thumb: string;
+  photographer: string;
+  url: string;
+}
+
+/** One day of the orders graph. */
+export interface OrdersPoint {
+  date: string;
+  orders: number;
+  value: number;
+}
+
+/** Answer of GET /api/admin/stats/orders. */
+export interface OrdersStats {
+  days: number;
+  series: OrdersPoint[];
+  summary: { orders: number; total_value: number; average_value: number; new_orders: number };
 }
 
 export type OrderStatus = "new" | "confirmed" | "delivered" | "cancelled";

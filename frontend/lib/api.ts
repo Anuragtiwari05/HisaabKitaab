@@ -16,11 +16,13 @@ import type {
   DailyPoint,
   Decision,
   KhataResult,
+  FreePhoto,
   OrderCounts,
   OrderDetail,
   OrderLineRequest,
   OrderRow,
   OrderStatus,
+  OrdersStats,
   OverdueCustomer,
   PlaceOrderResult,
   PlacedOrder,
@@ -37,6 +39,11 @@ const API_BASE =
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+
+/** The address of a product or category photo (served by the backend with long cache headers). */
+export function imageUrl(imageId: number): string {
+  return `${API_BASE}/api/images/${imageId}`;
+}
 // The AI can take a while (many model calls for reminders), so chat waits longer
 const AI_TIMEOUT_MS = 90_000;
 
@@ -126,7 +133,8 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFA
   try {
     const response = await fetch(`${API_BASE}${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init.headers },
+      // A file upload sets its own Content-Type (with the multipart boundary), everything else is JSON
+      headers: init.body instanceof FormData ? init.headers : { "Content-Type": "application/json", ...init.headers },
       credentials: "include",
       signal: controller.signal,
     });
@@ -230,13 +238,25 @@ export async function sendVoice(
   }
 }
 
-/** A customer's bill. Dates are "YYYY-MM-DD"; leave both out for the full history. */
-export function getBill(customerId: number, start?: string, end?: string): Promise<Bill> {
-  const params = new URLSearchParams();
+/**
+ * A customer's bill. Dates are "YYYY-MM-DD"; leave both out for the full history.
+ * `language` is the language of the ready-made WhatsApp text inside the answer.
+ */
+export function getBill(customerId: number, start?: string, end?: string, language = "en"): Promise<Bill> {
+  const params = new URLSearchParams({ language });
   if (start) params.set("start", start);
   if (end) params.set("end", end);
-  const query = params.toString();
-  return request<Bill>(`/api/customers/${customerId}/bill${query ? `?${query}` : ""}`);
+  return request<Bill>(`/api/customers/${customerId}/bill?${params.toString()}`);
+}
+
+/** The read only bill behind a "View full bill" link. No login needed. */
+export function getPublicBill(token: string): Promise<Bill> {
+  return request<Bill>(`/api/public/bill?token=${encodeURIComponent(token)}`);
+}
+
+/** Orders per day (how many and their value) for the dashboard graph. */
+export function getOrderStats(days: number): Promise<OrdersStats> {
+  return request<OrdersStats>(`/api/admin/stats/orders?days=${days}`);
 }
 
 export function getCustomers(): Promise<Customer[]> {
@@ -358,7 +378,7 @@ export function addCategory(name: string, emoji: string): Promise<{ id: number }
   return request("/api/admin/categories", { method: "POST", body: JSON.stringify({ name, emoji }) });
 }
 
-export function updateCategory(id: number, changes: { name?: string; emoji?: string }): Promise<{ id: number }> {
+export function updateCategory(id: number, changes: { name?: string; name_hi?: string; name_mr?: string }): Promise<{ id: number }> {
   return request(`/api/admin/categories/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
 }
 
@@ -377,7 +397,7 @@ export function addProduct(product: { category_id: number; name: string; price: 
 
 export function updateProduct(
   id: number,
-  changes: { name?: string; price?: number; unit?: string; is_available?: boolean },
+  changes: { name?: string; name_hi?: string; name_mr?: string; price?: number; unit?: string; is_available?: boolean },
 ): Promise<AdminProduct> {
   return request(`/api/admin/products/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
 }
@@ -388,6 +408,42 @@ export function moveProduct(id: number, direction: "up" | "down"): Promise<{ ok:
 
 export function deleteProduct(id: number): Promise<{ ok: boolean }> {
   return request(`/api/admin/products/${id}`, { method: "DELETE" });
+}
+
+// ----- Product and category photos -----
+/** "product" or "category": the two things that can have a photo. */
+export type PhotoKind = "product" | "category";
+
+const photoPath = (kind: PhotoKind, id: number) => `/api/admin/${kind === "product" ? "products" : "categories"}/${id}/image`;
+
+/** Uploads the shopkeeper's own photo (JPEG, PNG or WebP, up to 5 MB). The server resizes it. */
+export function uploadPhoto(kind: PhotoKind, id: number, file: File): Promise<{ image_id: number }> {
+  const form = new FormData();
+  form.append("file", file);
+  return request(photoPath(kind, id), { method: "POST", body: form }, 60_000);
+}
+
+/** Looks for free photos on Pexels. Fails with detail "pexels_not_configured" when no key is set. */
+export async function searchFreePhotos(query: string): Promise<FreePhoto[]> {
+  const body = await request<{ photos: FreePhoto[] }>(`/api/admin/photos/search?q=${encodeURIComponent(query)}`);
+  return body.photos;
+}
+
+/** Uses a Pexels photo (by its Pexels id) for a product or category. */
+export function choosePexelsPhoto(kind: PhotoKind, id: number, photoId: number): Promise<{ image_id: number }> {
+  return request(`${photoPath(kind, id)}/pexels`, { method: "POST", body: JSON.stringify({ photo_id: photoId }) }, 60_000);
+}
+
+/**
+ * "Generate with AI": the server draws a picture with the Gemini image model. It can take up
+ * to a minute. Fails with detail "ai_no_quota" (free Gemini plan), "ai_rate_limited" or "ai_no_image".
+ */
+export function generateAiPhoto(kind: PhotoKind, id: number): Promise<{ image_id: number }> {
+  return request(`${photoPath(kind, id)}/ai`, { method: "POST" }, 150_000);
+}
+
+export function removePhoto(kind: PhotoKind, id: number): Promise<{ ok: boolean }> {
+  return request(photoPath(kind, id), { method: "DELETE" });
 }
 
 /** Orders newest first. Leave status out for all of them. */

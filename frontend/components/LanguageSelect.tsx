@@ -8,7 +8,7 @@
 import { LANGUAGES, setLang, useI18n, type Lang } from "@/lib/i18n";
 import { ChevronDownIcon, GlobeIcon } from "./Icons";
 
-export default function LanguageSelect() {
+export default function LanguageSelect({ compact = false }: { compact?: boolean }) {
   const { lang, t } = useI18n();
 
   return (
@@ -16,12 +16,14 @@ export default function LanguageSelect() {
       <label htmlFor="language-select" className="sr-only">
         {t("app.language")}
       </label>
-      <GlobeIcon width={18} height={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+      <GlobeIcon width={18} height={18} className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted ${compact ? "left-2 sm:left-3" : "left-3"}`} />
       <select
         id="language-select"
         value={lang}
         onChange={(event) => setLang(event.target.value as Lang)}
-        className="min-h-11 cursor-pointer appearance-none rounded-md border border-line-strong bg-surface py-2 pl-9 pr-9 font-medium hover:border-brand"
+        className={`min-h-11 cursor-pointer appearance-none rounded-md border border-line-strong bg-surface py-2 font-medium hover:border-brand ${
+          compact ? "pl-8 pr-6 text-sm sm:pl-9 sm:pr-9 sm:text-base" : "pl-9 pr-9"
+        }`}
       >
         {LANGUAGES.map((language) => (
           <option key={language.code} value={language.code}>
@@ -29,7 +31,7 @@ export default function LanguageSelect() {
           </option>
         ))}
       </select>
-      <ChevronDownIcon width={18} height={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+      <ChevronDownIcon width={18} height={18} className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted ${compact ? "right-1 sm:right-3" : "right-3"}`} />
     </div>
   );
 }

@@ -9,6 +9,9 @@
 //   - hover or arrow keys show the exact numbers for a day
 //   - "Show as table" gives the same numbers without any colour
 //   - only the biggest value gets a label, the axis and tooltip carry the rest
+// Values are rupees by default. With valueKind="count" they are plain numbers (for
+// example orders per day), and `extra` adds a second number in rupees to the
+// tooltip and the table (for example the value of those orders).
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { formatCompact, formatNumber, formatRupees } from "@/lib/format";
@@ -19,6 +22,8 @@ export interface ChartSeries {
   key: string;
   name: string;
   color: string;
+  /** An outline colour for bars. The yellow orders bars use a darker yellow, so they stay readable on white. */
+  outline?: string;
 }
 
 export interface ChartPoint {
@@ -77,6 +82,8 @@ export default function Chart({
   points,
   height = 240,
   showNet = false,
+  valueKind = "money",
+  extra,
 }: {
   kind: "bars" | "line";
   title: string;
@@ -85,6 +92,10 @@ export default function Chart({
   height?: number;
   /** Adds "Net change" (first series minus second) to the tooltip and the table. */
   showNet?: boolean;
+  /** "money" shows rupees (default). "count" shows plain whole numbers, like orders per day. */
+  valueKind?: "money" | "count";
+  /** A second number in rupees for every day, shown in the tooltip and the table. */
+  extra?: { name: string; value: (point: ChartPoint) => number };
 }) {
   const { t } = useI18n();
   const [wrapRef, width] = useElementWidth();
@@ -97,7 +108,9 @@ export default function Chart({
   const band = count > 0 ? innerW / count : 0;
   const allValues = points.flatMap((point) => series.map((s) => point.values[s.key] ?? 0));
   const maxValue = Math.max(0, ...allValues);
-  const scale = niceScale(maxValue);
+  // Counts must stay whole numbers on the axis, so the axis is never shorter than 4
+  const scale = niceScale(valueKind === "count" ? Math.max(maxValue, 4) : maxValue);
+  const showValue = (value: number) => (valueKind === "count" ? formatNumber(value) : formatRupees(value));
 
   const xCenter = (index: number) => MARGIN.left + band * (index + 0.5);
   const yOf = (value: number) => MARGIN.top + innerH - (value / scale.top) * innerH;
@@ -171,7 +184,7 @@ export default function Chart({
         <ul aria-label={t("chart.legend")} className="mb-2 flex flex-wrap gap-x-5 gap-y-1">
           {series.map((s) => (
             <li key={s.key} className="flex items-center gap-2 text-sm text-muted">
-              <span className="size-3 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
+              <span className="size-3 rounded-sm" style={{ background: s.color, border: s.outline ? `1.5px solid ${s.outline}` : undefined }} aria-hidden="true" />
               {s.name}
             </li>
           ))}
@@ -190,6 +203,7 @@ export default function Chart({
                   </th>
                 ))}
                 {showNet && <th className="th text-right">{t("chart.net")}</th>}
+                {extra && <th className="th text-right">{extra.name}</th>}
               </tr>
             </thead>
             <tbody>
@@ -198,10 +212,11 @@ export default function Chart({
                   <td className="td">{point.longLabel}</td>
                   {series.map((s) => (
                     <td key={s.key} className="td text-right tabular-nums">
-                      {formatRupees(point.values[s.key] ?? 0)}
+                      {showValue(point.values[s.key] ?? 0)}
                     </td>
                   ))}
                   {showNet && <td className="td text-right tabular-nums">{formatRupees(net(point))}</td>}
+                  {extra && <td className="td text-right tabular-nums">{formatRupees(extra.value(point))}</td>}
                 </tr>
               ))}
             </tbody>
@@ -256,6 +271,8 @@ export default function Chart({
                         key={`${point.key}-${s.key}`}
                         d={barPath(x, baseline - barHeight, barWidth, barHeight)}
                         fill={s.color}
+                        stroke={s.outline}
+                        strokeWidth={s.outline ? 1.5 : 0}
                         opacity={active === null || active === index ? 1 : 0.55}
                       />
                     );
@@ -290,7 +307,7 @@ export default function Chart({
               )}
               {kind === "line" && count > 0 && !allZero && (
                 <text x={xCenter(count - 1)} y={yOf(points[count - 1].values[series[0].key] ?? 0) - 10} textAnchor="end" fontSize={12} fontWeight={600} fill="var(--color-ink)">
-                  {formatRupees(points[count - 1].values[series[0].key] ?? 0)}
+                  {showValue(points[count - 1].values[series[0].key] ?? 0)}
                 </text>
               )}
 
@@ -324,10 +341,15 @@ export default function Chart({
               {series.map((s) => (
                 <p key={s.key} className="flex items-center gap-2">
                   <span className="h-[3px] w-3 rounded" style={{ background: s.color }} aria-hidden="true" />
-                  <strong className="tabular-nums">{formatRupees(activePoint.values[s.key] ?? 0)}</strong>
+                  <strong className="tabular-nums">{showValue(activePoint.values[s.key] ?? 0)}</strong>
                   <span className="text-muted">{s.name}</span>
                 </p>
               ))}
+              {extra && (
+                <p className="mt-1 border-t border-line pt-1">
+                  <strong className="tabular-nums">{formatRupees(extra.value(activePoint))}</strong> <span className="text-muted">{extra.name}</span>
+                </p>
+              )}
               {showNet && (
                 <p className="mt-1 border-t border-line pt-1">
                   <strong className="tabular-nums">{formatRupees(net(activePoint))}</strong> <span className="text-muted">{t("chart.net")}</span>
@@ -339,7 +361,7 @@ export default function Chart({
           {/* Read out by screen readers when arrow keys change the day */}
           <p className="sr-only" aria-live="polite">
             {activePoint
-              ? `${activePoint.longLabel}. ${series.map((s) => `${s.name} ${formatRupees(activePoint.values[s.key] ?? 0)}`).join(". ")}`
+              ? `${activePoint.longLabel}. ${series.map((s) => `${s.name} ${showValue(activePoint.values[s.key] ?? 0)}`).join(". ")}${extra ? `. ${extra.name} ${formatRupees(extra.value(activePoint))}` : ""}`
               : ""}
           </p>
         </div>

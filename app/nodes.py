@@ -7,15 +7,17 @@
 # the replies are written in. See i18n.py for the fixed sentences.
 
 import logging
+from datetime import date
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langgraph.types import interrupt
 
 from app import database as db
 from app.config import OVERDUE_DAYS, SHOP_NAME
-from app.formatting import days_since, format_rupees
+from app.formatting import IST, days_since, format_rupees
 from app.i18n import LANGUAGE_NAMES, clean_language, t
 from app.llm import ask_structured, get_llm, message_text
+from app.messages import reminder_message
 from app.prices import compute_total, load_shop_products
 from app.schemas import (
     Entry,
@@ -371,6 +373,8 @@ def find_overdue(state: GraphState) -> dict:
             "phone": c["phone"],
             "balance": c["balance"],
             "days_overdue": days_since(c["last_payment"] or c["first_credit"]),
+            # The day of the last payment (or None), as text so it can be saved with the graph state
+            "last_payment": c["last_payment"].astimezone(IST).date().isoformat() if c["last_payment"] else None,
         }
         for c in customers
     ]
@@ -383,10 +387,11 @@ def find_overdue(state: GraphState) -> dict:
 # 9. draft_reminders
 # ======================================================================
 REMINDER_SYSTEM = """You write WhatsApp payment reminders for a small kirana shop in India.
-Write the message in {language}, 2 to 3 short lines.
+Write the message in {language}, 1 to 2 short lines.
 Be warm, polite and respectful. Greet the customer by name with "ji" (Roman letters for the name).
-Mention the shop name and the exact pending amount, and thank them.
-Never be rude, never threaten, no emojis. Output only the message text."""
+Say that a payment is pending and thank them.
+Do NOT write the shop name or the amount: the shop name and the amount in bold are added below your text.
+Never be rude, never threaten, no emojis, no asterisks. Output only the message text."""
 
 
 def draft_reminders(state: GraphState) -> dict:
@@ -416,10 +421,16 @@ def draft_reminders(state: GraphState) -> dict:
 
     reminders = []
     for customer, response in zip(with_phone, replies):
-        fallback = t(
-            "fallback_reminder", language, name=customer["name"], shop=SHOP_NAME, amount=format_rupees(customer["balance"])
+        fallback = t("fallback_reminder", language, name=customer["name"])
+        last_payment = customer.get("last_payment")
+        # The polite sentence comes from the AI; the shop name and the bold balance are added by messages.py
+        text = reminder_message(
+            SHOP_NAME,
+            message_text(response) or fallback,
+            customer["balance"],
+            date.fromisoformat(last_payment) if last_payment else None,
+            language,
         )
-        text = message_text(response) or fallback
         reminders.append(
             {
                 "reminder_id": db.add_reminder(customer["id"], text),

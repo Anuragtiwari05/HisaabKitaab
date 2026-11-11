@@ -138,9 +138,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "mr": "{reason}. तुम्ही लिंकने स्वतः पाठवू शकता.",
     },
     "fallback_reminder": {
-        "en": "Namaste {name} ji, a reminder from {shop}: {amount} is pending on your account. Please pay when convenient. Thank you!",
-        "hi": "नमस्ते {name} जी, {shop} की ओर से याद दिलाना है कि आपका {amount} बाकी है। सुविधा होने पर दे दीजिए। धन्यवाद!",
-        "mr": "नमस्कार {name} जी, {shop} कडून आठवण: तुमचे {amount} बाकी आहेत. सोयीनुसार द्या. धन्यवाद!",
+        "en": "Namaste {name} ji, a gentle reminder that a payment is pending on your account. Please pay when convenient. Thank you!",
+        "hi": "नमस्ते {name} जी, याद दिलाना है कि आपके खाते में भुगतान बाकी है। सुविधा होने पर दे दीजिए। धन्यवाद!",
+        "mr": "नमस्कार {name} जी, आठवण: तुमच्या खात्यात भरणा बाकी आहे. सोयीनुसार द्या. धन्यवाद!",
     },
     # ---------- other ----------
     "agent_no_answer": {

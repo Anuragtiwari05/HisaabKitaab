@@ -31,6 +31,41 @@ def build_daily_series(rows: list[dict], days: int, today: date) -> list[dict]:
     return series
 
 
+def orders_per_day(orders: list[dict], days: int, today: date) -> list[dict]:
+    """
+    One entry for each of the last `days` days (including today), oldest first:
+    {"date", "orders" (how many) and "value" (total rupees)}.
+    `orders` holds {"created_at" (with time zone), "total"}. The day of an order is
+    its INDIAN calendar day, so an order at 11:30 pm India time is counted on that
+    day, not on the next day in UTC. Days without orders are filled with zeros.
+    """
+    start = today - timedelta(days=days - 1)
+    counts: dict[date, dict] = {}
+    for order in orders:
+        day = order["created_at"].astimezone(IST).date()
+        row = counts.setdefault(day, {"orders": 0, "value": 0})
+        row["orders"] += 1
+        row["value"] += int(order["total"])
+    series = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        row = counts.get(day, {"orders": 0, "value": 0})
+        series.append({"date": day.isoformat(), "orders": row["orders"], "value": row["value"]})
+    return series
+
+
+def summarize_orders(series: list[dict], new_orders: int) -> dict:
+    """The stat cards above the orders graph: orders in the range, their total value, the average value, new orders waiting."""
+    orders = sum(point["orders"] for point in series)
+    value = sum(point["value"] for point in series)
+    return {
+        "orders": orders,
+        "total_value": value,
+        "average_value": round(value / orders) if orders else 0,
+        "new_orders": new_orders,
+    }
+
+
 def summarize_customer(transactions: list[dict]) -> dict:
     """
     The full picture of one customer from all their transactions:

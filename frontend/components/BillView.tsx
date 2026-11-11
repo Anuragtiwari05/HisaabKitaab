@@ -6,13 +6,14 @@
 //   1. Controls (hidden when printing): a period picker (All time, Last 30 days,
 //      This month, Custom), the Print / Download PDF button, and Share on WhatsApp.
 //      If the customer has no phone number, a form to add one is shown instead.
+//      The WhatsApp text and the public "View full bill" link are made by the
+//      backend (app/messages.py and app/bill_links.py); this page only opens them.
 //   2. The invoice itself (see Invoice.tsx), which is what gets printed.
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { getBill } from "@/lib/api";
-import { formatRupees } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { cleanPhone } from "@/lib/phone";
 import type { Bill } from "@/lib/types";
@@ -46,12 +47,13 @@ function datesFor(choice: RangeChoice, customStart: string, customEnd: string): 
 }
 
 export default function BillView() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const customerId = Number(useSearchParams().get("customer"));
 
   const [choice, setChoice] = useState<RangeChoice>("all");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const { start, end } = datesFor(choice, customStart, customEnd);
   const badRange = Boolean(start && end && start > end);
@@ -59,8 +61,8 @@ export default function BillView() {
   // A new loader (and so a new request) is made whenever the customer or the period changes
   const load = useCallback((): Promise<Bill | null> => {
     if (!customerId || badRange) return Promise.resolve(null);
-    return getBill(customerId, start, end);
-  }, [customerId, badRange, start, end]);
+    return getBill(customerId, start, end, lang);
+  }, [customerId, badRange, start, end, lang]);
   const { data: bill, error, loading, reload } = useAsync(load);
 
   if (!customerId) {
@@ -80,20 +82,21 @@ export default function BillView() {
     { value: "custom", label: t("bill.rangeCustom") },
   ];
 
-  // The WhatsApp link: a short, polite summary sent to the customer's number
+  // The ready-made WhatsApp link (null when the customer has no valid phone number)
   const phone = bill ? cleanPhone(bill.customer.phone ?? "") : null;
-  const whatsappLink =
-    bill && phone
-      ? `https://wa.me/91${phone}?text=${encodeURIComponent(
-          t("bill.waText", {
-            name: bill.customer.name,
-            shop: bill.shop.name,
-            purchases: formatRupees(bill.summary.total_purchases),
-            paid: formatRupees(bill.summary.total_paid),
-            due: formatRupees(bill.summary.balance_due),
-          }),
-        )}`
-      : null;
+  const whatsappLink = bill?.share?.whatsapp_url ?? null;
+
+  /** Copies the public bill link, so it can be pasted anywhere (an SMS, an email). */
+  const copyLink = async () => {
+    if (!bill?.share) return;
+    try {
+      await navigator.clipboard.writeText(bill.share.url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // The browser blocked copying: the link is still in the WhatsApp message
+    }
+  };
 
   const dateInput = "min-h-11 rounded-md border border-line-strong bg-surface px-3 hover:border-ink/40";
 
@@ -142,11 +145,20 @@ export default function BillView() {
                 href={whatsappLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center gap-2 rounded-md bg-[#1a7f46] px-5 font-semibold text-white hover:bg-[#146637]"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-action px-5 font-semibold text-white hover:bg-action-dark"
               >
                 <WhatsAppIcon width={20} height={20} />
                 {t("bill.share")}
               </a>
+            )}
+            {bill?.share && (
+              <button
+                type="button"
+                onClick={copyLink}
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-line-strong bg-surface px-5 font-semibold hover:border-leaf hover:bg-leaf-light"
+              >
+                {copied ? t("bill.copied") : t("bill.copyLink")}
+              </button>
             )}
           </div>
         </Panel>

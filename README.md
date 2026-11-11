@@ -32,7 +32,13 @@ The app never guesses money. If an amount is missing and cannot be found in the 
 - **Three languages.** A drop down at the very top of every page switches the whole website, and the assistant's replies, between English, Hindi and Marathi. The choice is remembered in the browser. You can still write your notes in English, Hindi, Marathi or Hinglish.
 - **Dashboard charts.** A bar chart of udhaar given next to payments received for each day, and a line chart of how the total outstanding grows, with a 7, 14 or 30 day filter. Hover (or use the arrow keys) for exact numbers, or switch any chart to a table.
 - **Customer overview.** Click a customer in Khata to see totals (udhaar given, paid, balance, number of entries), a day by day chart of their udhaar and payments, every entry with the balance after it, and their contact details (phone and address, both editable).
-- **Structured, plain design.** A ledger style layout: dark side bar, thin bordered panels, real tables, no decoration. On phones the side bar becomes a tab bar and tables become lists.
+- **"Quick yellow" theme.** One look for the whole app, the customer shop and the shopkeeper pages: a bright yellow header, solid green buttons, white cards on a cool light page, rounded corners and the Inter font. Every colour pair was checked for contrast (WCAG AA). See "The theme" below. On phones the side bar becomes a tab bar and tables become lists.
+- **AI pictures.** Every category and product gets a picture drawn by the Gemini image model in one shared style, with one script (`python -m app.generate_images`) and a **Generate with AI** button on the Products page. Image models need a paid Gemini plan. See "AI pictures".
+- **Three languages on the shop.** The customer shop has a language switcher (English, Hindi, Marathi) in the header, with Hindi and Marathi product names and search that works in all of them. See "Languages on the shop".
+- **Free delivery.** `FREE_DELIVERY_ABOVE` (default Rs. 99) drives the banner, the cart message ("Add Rs. 24 more for free delivery") and the checkout. See "Free delivery".
+- **Real product photos.** Every product and category can have a photo: free photos from Pexels (found by a script or picked in the admin) or the shopkeeper's own upload. Photos are stored in the database. See "Product and category photos".
+- **Orders graph.** The dashboard shows orders per day as a bar graph with stat cards. See "Dashboard".
+- **Structured WhatsApp messages.** Bills, orders and reminders share one clean layout with bold headings and totals, and a bill can be opened from a public read only link. See "WhatsApp message formats".
 
 ## How it works
 
@@ -61,6 +67,24 @@ flowchart LR
     ORDERS --> ORDERPAGE
     ORDERPAGE -- "Add to khata as udhaar<br/>(once per order)" --> KHATA[("customers and<br/>transactions")]
     PANEL --> KHATA
+
+    subgraph MEDIA["Photos"]
+        PEXELS(["Pexels<br/>free photos"]) --> PROCESS["Pillow: max 600 x 600<br/>WebP"]
+        GEMINIIMG(["Gemini image model<br/>AI pictures, one style"]) --> PROCESS
+        UPLOAD(["Shopkeeper upload<br/>JPEG, PNG, WebP up to 5 MB"]) --> PROCESS
+        PROCESS --> IMAGES[("product_images")]
+    end
+    PRODUCTS -- "Upload / Find free photo" --> MEDIA
+    IMAGES -- "GET /api/images/id<br/>cached 30 days" --> SHOP
+
+    subgraph BILLS["Bills"]
+        BILLPAGE["Bill page"] --> TEXT["messages.py<br/>structured WhatsApp text"]
+        BILLPAGE --> TOKEN["Signed 30 day token<br/>one customer, one date range"]
+        TOKEN --> PUBLIC["/bill/?t=... public, read only,<br/>Download PDF / Print"]
+    end
+    KHATA --> BILLPAGE
+    TEXT -- "wa.me link" --> CUSTOMERWA([Customer on WhatsApp])
+    TOKEN -- "View full bill link" --> TEXT
 ```
 
 ### The AI graph
@@ -116,7 +140,8 @@ The graph state is saved in PostgreSQL with `PostgresSaver`, keyed by a `thread_
 - **Backend:** Python 3.12+, LangChain, LangGraph, `langchain-google-genai` (Gemini), FastAPI, uvicorn
 - **Database:** Neon PostgreSQL with `psycopg` 3 and a small connection pool (ledger tables, shop tables and LangGraph checkpoints)
 - **Login:** a signed, HTTP-only cookie made with `itsdangerous`
-- **Frontend:** Next.js (static export), TypeScript, Tailwind CSS, hand drawn SVG charts (no chart library)
+- **Frontend:** Next.js (static export), TypeScript, Tailwind CSS, Inter font (`next/font`), `lucide-react` icons, hand drawn SVG charts (no chart library)
+- **Photos:** Pillow (resize and WebP), Pexels API (free stock photos)
 - **Tracing (optional):** Langfuse
 - **WhatsApp:** `wa.me` links, or the WhatsApp Cloud API with an approved template
 - **Tests:** pytest
@@ -132,6 +157,15 @@ app/
   prices.py       prices for the AI: shop products first, built-in list second; Hinglish matching and search
   auth.py         shopkeeper login: password check, signed cookie, rate limiter
   orders.py       order rules: check the form, price the cart, WhatsApp message, add to khata
+  messages.py     every WhatsApp message in one place: bill, order, reminder
+  bill_links.py   the signed public bill link (30 days, one customer and one date range)
+  images.py       photo checks, resize to 600 x 600 and conversion to WebP
+  pexels.py       the Pexels API: search, read one photo, download
+  fetch_images.py script that fills in missing product and category photos from Pexels
+  image_ai.py     Gemini image model: the shared style prompt, a subject for every item, reading the answer
+  generate_images.py script that draws every missing category and product picture with AI
+  translate_catalogue.py script that writes Hindi and Marathi names with Gemini
+  delivery.py     the free delivery rule (one place)
   shop_api.py     routes of the shop: public catalogue and orders, admin products and orders
   i18n.py         every fixed reply in English, Hindi and Marathi
   stats.py        numbers behind the charts (daily series, customer overview)
@@ -195,6 +229,9 @@ Put these in `.env` (never commit this file). On Render they are set in the dash
 | `SHOP_NAME` | no | Shown on the shop page and used in reminder messages (default `Sharma Kirana Store`) |
 | `OVERDUE_DAYS` | no | Days without payment before a customer is overdue (default `30`) |
 | `SHOP_ADDRESS`, `SHOP_PHONE` | no | Printed at the top of every bill. Left out when empty |
+| `IMAGE_MODEL` | no | Gemini image model for AI pictures (default `gemini-nano-banana-2.1`, the model the Gemini docs recommend). Needs a paid Gemini plan |
+| `FREE_DELIVERY_ABOVE` | no | Orders of at least this many rupees get free delivery (default `99`, `0` switches the offer off) |
+| `PEXELS_API_KEY` | no | Free Pexels key (<https://www.pexels.com/api/>). Without it there is no "Find free photo" and no `app.fetch_images`; uploading photos still works |
 | `SARVAM_API_KEY` | no | Sarvam AI key for voice notes. Without it, Gemini transcribes the audio instead |
 | `WHATSAPP_TOKEN` | no | WhatsApp Cloud API access token |
 | `WHATSAPP_PHONE_NUMBER_ID` | no | Cloud API phone number id |
@@ -259,7 +296,9 @@ Open <http://localhost:8000> for the shop and <http://localhost:8000/admin> for 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/health` | Health check |
-| `GET /api/shop/catalogue` | The shop name and every category that has products, each with `id`, `name`, `unit`, `price`, `is_available` and Hinglish search `keywords` |
+| `GET /api/shop/catalogue` | The shop name and every category that has products, each with `id`, `name`, `name_hi`, `name_mr` (null means: show English), `unit`, `price`, `is_available`, Hinglish search `keywords` and `image_id` (names and `image_id` also on categories), plus `pexels_credit` and `free_delivery_above` |
+| `GET /api/images/{id}` | A product or category photo (WebP). Cache headers: `public, max-age=2592000, immutable` (30 days) and an `ETag`, so a browser that asks again gets a tiny `304` |
+| `GET /api/public/bill?token=...` | The read only bill behind the "View full bill" link. `404` when the token is missing, edited or older than 30 days |
 | `POST /api/orders` | Body `{items: [{product_id, quantity, expected_price?}], name, phone, address, landmark?, note?}`. Prices and the total are worked out by the server. Returns `{order_id, total, items, whatsapp_url}`. Errors: `422` with `field` (a wrong form field, or a quantity outside 1 to 50), `409` with `changes` (an item is out of stock, removed, or its price differs from `expected_price`; nothing is saved), `429` (too many orders) |
 | `POST /api/admin/login` | Body `{password}`. Sets the login cookie. `401` for a wrong password, `429` after 10 tries in 15 minutes from one address |
 | `POST /api/admin/logout` | Removes the login cookie |
@@ -275,7 +314,7 @@ Open <http://localhost:8000> for the shop and <http://localhost:8000/admin> for 
 | `POST /api/voice` | Multipart form: `audio` (a recording, up to about 5 MB), `thread_id`, `language`. Answers with two JSON lines as the work finishes: the transcript, then the reply from the same graph as `/api/chat` |
 | `GET /api/customers` | All customers with balance, phone, address and last payment, biggest balance first |
 | `GET /api/customers/{name}` | One customer's overview: `summary`, `totals`, `daily` (udhaar and payments per day) and `history` (every entry with `balance_after`) |
-| `GET /api/customers/{id}/bill` | `?start=YYYY-MM-DD&end=YYYY-MM-DD` (both optional, no dates means the full history). Shop and customer details, bill number, the balance before the range, one purchase row per day, the payments and the totals |
+| `GET /api/customers/{id}/bill` | `?start=YYYY-MM-DD&end=YYYY-MM-DD&language=en` (dates optional, no dates means the full history). Shop and customer details, bill number, the balance before the range, one purchase row per day, the payments and the totals, plus `share`: the public bill link, the ready-made WhatsApp text and the `wa.me` link (null without a valid phone) |
 | `GET /api/stats/daily` | `?days=14` (7 to 90). Udhaar given, payments received and total outstanding for each day, for the dashboard charts |
 | `GET /api/dues/top` | Customers who owe the most (`?limit=5`) |
 | `GET /api/overdue` | Overdue customers with `days_overdue` |
@@ -283,13 +322,20 @@ Open <http://localhost:8000> for the shop and <http://localhost:8000/admin> for 
 | `PUT /api/customers/{id}/phone` | Body `{phone}`. Validates and stores `91XXXXXXXXXX` |
 | `PUT /api/customers/{id}/address` | Body `{address}` (up to 300 characters, empty clears it) |
 | `GET /api/admin/catalogue` | Every category (even empty ones) with all its products, available or not |
-| `POST /api/admin/categories`, `PATCH` and `DELETE /api/admin/categories/{id}`, `POST .../{id}/move` | Add, rename or change the emoji, delete (`409` while it still has products), move up or down |
+| `POST /api/admin/categories`, `PATCH` and `DELETE /api/admin/categories/{id}`, `POST .../{id}/move` | Add, rename, delete (`409` while it still has products), move up or down |
 | `POST /api/admin/products`, `PATCH` and `DELETE /api/admin/products/{id}`, `POST .../{id}/move` | Add, change name, price, unit, stock or category, delete, move up or down inside the category |
 | `GET /api/admin/orders` | `?status=new` (or `confirmed`, `delivered`, `cancelled`). Newest first, with `item_count` |
 | `GET /api/admin/orders/{id}` | One order with its items |
 | `PATCH /api/admin/orders/{id}/status` | Body `{status}` |
 | `POST /api/admin/orders/{id}/khata` | Adds the order to the khata as one udhaar entry. `409` when it is already there or the order is cancelled |
 | `GET /api/admin/orders-summary` | How many orders are in each status (the red badge) |
+| `GET /api/admin/stats/orders` | `?days=14` (7 to 90). Orders per day (`orders` and `value`, by Indian date, cancelled orders left out) and the stat cards (`orders`, `total_value`, `average_value`, `new_orders`) |
+| `POST /api/admin/products/{id}/image`, `POST /api/admin/categories/{id}/image` | Multipart `file`: the shopkeeper's own photo (JPEG, PNG or WebP, up to 5 MB). Answers `{image_id}`; `415` wrong type, `413` too big, `422` not a readable picture |
+| `DELETE` the same two paths | Remove the photo |
+| `POST /api/admin/products/{id}/image/ai`, `POST /api/admin/categories/{id}/image/ai` | **Generate with AI**: draws the picture with the Gemini image model (up to about a minute) and stores it with its prompt. `402` with `ai_no_quota` on the free Gemini plan, `429` with `ai_rate_limited` |
+| `PATCH /api/admin/products/{id}`, `PATCH /api/admin/categories/{id}` | Now also accept `name_hi` and `name_mr`. An empty text clears the translation |
+| `GET /api/admin/photos/search` | `?q=toor dal`. Up to 9 Pexels photos (`id`, `thumb`, `photographer`, `url`). `503` with `pexels_not_configured` when no key is set |
+| `POST .../image/pexels` on products and categories | Body `{photo_id}`. The server asks Pexels for that photo itself (it never downloads an address sent by the browser) and saves it with the photographer's credit |
 
 The interactive API docs (`/docs`) are switched off, because they would list the private routes for everyone.
 
@@ -319,9 +365,10 @@ Reading notes aloud also works the other way round: the **Read replies aloud** s
 
 The shop page (`/`) works like this:
 
-1. **Browse.** Items are grouped by category. On wide screens a sticky sidebar lists every category with its emoji and item count. On phones a row of chips stays stuck to the top. Tapping a category scrolls smoothly to it, and the category you are looking at is highlighted while you scroll. Items have no photos: each card shows the category emoji on a coloured tile.
+1. **Browse.** A slim green header (shop name, a short line, search, cart button) is followed by **offer banners** (three flat colour strips: side by side on a computer, one at a time on a phone, rotating every 4 seconds and still when someone prefers less motion; the texts are in `components/shop/OfferBanners.tsx` for now) and a **Shop by category** grid of square photo tiles (4 per row on a phone, up to 8 on a computer). While browsing, categories also appear as a slim sticky rail on the left (computers) or a sticky row of chips with small round photos under the search bar (phones). The search bar stays stuck to the top on phones. Tapping a category scrolls smoothly to it, and the category you are looking at is highlighted while you scroll.
+   Product cards have a square photo (or a letter tile when there is no photo), the name (2 lines at most), the unit in grey, the price in bold and an outlined **ADD** button. The grid is 2 cards per row on small phones, 3 on larger phones and tablets, 4 or 5 on computers. There are no emojis anywhere.
 2. **Search.** Every word typed must be found in the item name, its category or its Hinglish keywords. "chawal" finds the rice items and "daal" finds the dal items. The keywords come from the same word lists as the AI price lookup (`app/prices.py`), so they stay in step.
-3. **Cart.** "Add" turns into minus, quantity and plus. The most you can order of one item is 50. On phones a bar at the bottom shows "6 items, Rs. 395, View cart" and opens the cart. On wide screens the cart is a panel on the right. The cart is saved in the browser (`localStorage`), but only product ids and quantities: prices are always read fresh from the shop. Items that are out of stock cannot be added, and an item that becomes unavailable is removed from a saved cart with a message.
+3. **Cart.** "Add" turns into minus, quantity and plus. The most you can order of one item is 50. On phones an orange bar at the bottom shows "6 items, Rs. 395, View cart" and opens the cart as a sheet that slides up. On computers the cart button in the header opens a drawer from the right, so the products keep the whole width. The cart is saved in the browser (`localStorage`), but only product ids and quantities: prices are always read fresh from the shop. Items that are out of stock cannot be added, and an item that becomes unavailable is removed from a saved cart with a message.
 4. **Checkout.** Name, phone (10 digits starting with 6 to 9) and full address are required. Landmark and note are optional. The form is checked in the browser and again on the server.
 5. **Order on WhatsApp.** The browser sends only product ids, quantities and the form. The server then:
    - checks that every product exists and is available,
@@ -331,23 +378,7 @@ The shop page (`/`) works like this:
    If an item became unavailable or a price changed since the customer added it, nothing is saved. The customer sees what changed, the cart is updated, and they press the button again.
 6. **Thank you.** The browser opens the WhatsApp link, empties the cart and shows the order number with an "Open WhatsApp again" button (browsers sometimes block the window that opens by itself). The order reaches the shop when the customer presses send in WhatsApp.
 
-The message looks like this:
-
-```text
-New order #23 from HisaabKitaab
-Name: Rahul Tiwari
-Phone: 9876543210
-
-1. Toor dal (1 kg) x 2 = Rs. 280
-2. Basmati rice (1 kg) x 1 = Rs. 85
-3. Masala chips (1 pack) x 3 = Rs. 30
-
-Total: Rs. 395
-
-Address: 12, Shanti Nagar, Andheri East
-Landmark: Near the temple
-Note: Please deliver after 6 PM
-```
+The message is described under "WhatsApp message formats" below.
 
 Limits against abuse: 5 orders per phone number per hour (counted in the database) and 20 orders per hour from one internet address.
 
@@ -358,7 +389,8 @@ The **Products** page (`/admin/products`) is where prices are set.
 - Change a name, unit or price in its row. It is saved when you leave the box or press Enter. A price must be a whole number of rupees, 1 or more.
 - The switch next to each item marks it **In stock** or **Out of stock**. Out of stock items stay on the shop page, greyed out, and cannot be ordered.
 - Add products at the bottom of each category. Delete a product with the bin button (it asks first). Old orders keep their own copy of the name and price.
-- Add, rename (and change the emoji of), reorder and delete categories. A category can only be deleted when it has no products.
+- Add, rename, reorder and delete categories. A category can only be deleted when it has no products.
+- Tap the small picture at the start of a row (or of a category) to open the **photo box**: see "Product and category photos".
 - The search box here understands Hinglish too.
 
 The **AI uses the same prices.** When a note has items but no amount ("Sharma ji ko 2 kg dal udhaar"), `app/prices.py` looks in the products table first, matching Hinglish names and spelling mistakes ("daal", "chawal", "sabbun"). Only when no product matches does it use the small built-in price list. The reply still says when an amount came from a price list. Details:
@@ -388,18 +420,194 @@ The same count of new orders shows as a badge in the menu and as a box on the Da
 
 ## Database tables
 
-The three udhaar tables (`customers`, `transactions`, `reminders`) are unchanged. Four tables were added for the shop, and `init_db()` creates them if they are missing:
+The three udhaar tables (`customers`, `transactions`, `reminders`) are unchanged. Five tables were added for the shop, and `init_db()` creates them (and the two `image_id` columns) if they are missing:
 
 | Table | Columns |
 | --- | --- |
-| `categories` | `id`, `name` (unique, ignoring capitals), `emoji`, `sort_order`, `created_at` |
-| `products` | `id`, `category_id`, `name`, `price` (whole rupees, must be above 0), `unit` (for example `1 kg`), `is_available`, `sort_order`, `created_at` |
+| `categories` | `id`, `name` (unique, ignoring capitals), `emoji` (kept in the database, no longer shown), `sort_order`, `created_at`, `image_id` |
+| `products` | `id`, `category_id`, `name`, `price` (whole rupees, must be above 0), `unit` (for example `1 kg`), `is_available`, `sort_order`, `created_at`, `image_id` |
 | `orders` | `id`, `customer_name`, `customer_phone`, `address`, `landmark`, `note`, `total`, `status` (`new`, `confirmed`, `delivered` or `cancelled`), `created_at`, plus `khata_added_at` and `khata_transaction_id` (set when the order is added to the khata) |
 | `order_items` | `id`, `order_id`, `product_id`, `product_name`, `unit`, `price`, `quantity`, `line_total` (name and price are copied at order time) |
+| `product_images` | `id`, `data` (the WebP picture as `bytea`), `content_type`, `width`, `height`, `source` (`pexels`, `upload` or `ai`), `photographer`, `source_url`, `prompt` (the AI prompt, so a picture can be drawn again), `created_at` |
+
+`products.name_hi`, `products.name_mr`, `categories.name_hi` and `categories.name_mr` are optional names in Hindi and Marathi (empty means: show English). The `source` rule of `product_images` was widened to also allow `ai`. `products.image_id` and `categories.image_id` are nullable links to `product_images` (if a photo row is deleted the link becomes empty). Nothing was removed or renamed. A photo row that no product or category uses any more is deleted together with its last user.
+
+## The theme
+
+The look of the whole app, shop and admin, is the **Quick yellow** theme: fast, bright and energetic. Every colour is defined once, in `frontend/app/globals.css`, as a token (Tailwind turns each into classes such as `bg-primary`), and the components use only those tokens:
+
+| Token | Colour | Used for |
+| --- | --- | --- |
+| `primary` / `on-primary` | `#F8CB46` / `#1F1F1F` | header, banners, selected chips and menu item / the text on yellow |
+| `yellow-light` | `#FFF6D6` | soft tiles, picture backgrounds, selected rows |
+| `action` / `action-dark` | `#0C831F` / `#0A6B19` | ADD button border, steppers, cart bar, checkout, main buttons / hover (text on green is white) |
+| `canvas`, `surface`, `line` | `#F4F6FB`, `#FFFFFF`, `#E8E8E8` | page background, cards, card borders |
+| `ink`, `muted` | `#1F1F1F`, `#666666` | main and secondary text |
+| `credit` / `payment` | `#D93025` / `#0C831F` | udhaar given and amount due / payment received, the same in every chart, amount and tag |
+| `orders` / `orders-outline` | `#F2B705` / `#C99400` | the orders bars, drawn with the darker outline so yellow stays readable on white |
+
+Contrast rules (WCAG AA is 4.5 to 1 for text), checked with a script: dark text on yellow 10.7, white on green 4.9 (6.7 on the hover green), green text on white 4.9, `muted` on the page 5.3, `credit` on white 4.8, `payment` on white 4.9. **White text is never put on yellow**, and the grey `muted` text is never put on solid yellow (it only reaches 3.7 there), so the delivery line in the yellow header uses the dark text colour. The soft red and soft green backgrounds are very light so the red and green text on them also passes. Input and button borders are `#8F8F8F` (3.2 to 1) so they are clearly visible.
+
+The **ADD** button is white with a green border and green text; once an item is added it becomes a solid green stepper. The mobile cart bar and the checkout buttons are solid green. The admin side bar is charcoal with a yellow active item. All charts use the money colours above.
+
+Text is Inter plus Noto Sans Devanagari for Hindi and Marathi (both loaded with `next/font`, so they are saved with the site and customers send no request to Google), at least 16px for body text. Icons are from `lucide-react`; `components/Icons.tsx` keeps the short names the code uses. There are no emojis in the interface. Corners are rounded, buttons have a soft press effect, and loading placeholders have the same shape as the cards they stand for.
+
+## Product and category photos
+
+Photos are never taken from Google Images or any other website. Only two sources are used:
+
+1. **Pexels** (<https://www.pexels.com>), whose photos are free to use under the Pexels licence. The Pexels API asks apps to credit the photographers and to link to Pexels, so the credit (photographer and Pexels page) is stored with every photo, shown in the admin ("Photo: Asha Rao on Pexels"), and the shop footer links to Pexels ("Photos provided by Pexels") whenever a Pexels photo is shown. Read the current terms at <https://www.pexels.com/api/documentation/> and <https://www.pexels.com/license/>.
+2. **The shopkeeper's own photos**, uploaded on the Products page.
+
+**How a photo is stored.** Every photo, from either source, is checked and turned into a small WebP by `app/images.py` (Pillow): only JPEG, PNG and WebP are accepted, at most 5 MB before resizing, the file must really decode as a picture (the file name and the type the browser claims are not trusted), phone photos are turned upright, transparent ones are put on white, and the result fits inside 600 x 600 pixels (the shape is kept; a photo is never made bigger). The WebP bytes go into the `product_images` table in the database, **not** on disk, because the disk of the host (Render) is wiped on every restart. `GET /api/images/{id}` serves them with `Cache-Control: public, max-age=2592000, immutable` and an `ETag`.
+
+**Fill in photos with Pexels.** Put your key in `.env` as `PEXELS_API_KEY`, then:
+
+```powershell
+python -m app.fetch_images                 # every product and category that has no photo yet
+python -m app.fetch_images --limit 10      # a small first test
+python -m app.fetch_images --product 12    # re-fetch one product (also replaces an existing photo)
+python -m app.fetch_images --category 3    # re-fetch one category
+python -m app.fetch_images --force         # replace every photo (even the shopkeeper's uploads)
+```
+
+It searches a clear English phrase for each item (for example "toor dal pigeon peas lentils bowl", "basmati rice grains bowl", "potato vegetable"; the phrases are in `app/fetch_images.py`, and an item that is not in the list is searched by its name), prefers square photos of the raw ingredient or a plain item, and skips any photo whose description mentions a logo, brand, sign, billboard or advert. Packaged items use generic terms ("potato chips bowl", "biscuits plate", "cold drink glass"). It is safe to run many times (it only fills what is missing) and it pauses between items, because Pexels allows 200 requests per hour; when Pexels answers "too many requests" the script stops and you run it again later.
+
+**Admin.** On `/admin/products` tap the small picture in a product row or a category header. The photo box offers **Upload photo** (on a phone this opens the camera or the gallery), **Find free photo** (searches Pexels for the product name and shows up to 9 photos, tap one to use it) and **Remove photo**. Without a Pexels key, "Find free photo" says how to turn it on and uploads still work.
+
+**The images folder.** Pictures can also be plain files in the website: `frontend/public/images/categories/<name>.webp` for a category and `frontend/public/images/products/<name>.webp` for a product, where `<name>` is the English name in lower case with dashes (`Chips and namkeen` is `chips-and-namkeen.webp`). The 13 categories ship with a picture this way (resized to at most 600 x 600 and saved as WebP; the links they came from are listed in `frontend/public/images/SOURCES.txt`). `app/static_images.py` finds the file and the catalogue hands its address to the website. A picture saved in the database (uploaded, drawn with AI or from Pexels) always wins over the file, so the shopkeeper can still replace any of them. Files in the repository are rebuilt into every deploy, so they survive Render restarts. **Licence note:** these 13 pictures came from stock, shop and search-result pages, not from a free-licence source. Two of them show brand logos (Lay's chips, Coca-Cola and other cold drinks). Before you run the shop publicly, make sure you have the right to use them, or replace them (drop a new file with the same name, upload a photo on the Products page, or use the Pexels or AI options).
+
+**Fallback.** A product or category without a photo shows a clean tile with its first letter on the light yellow. If a photo cannot be loaded the same tile appears. The three sources of a picture are `ai`, `pexels` and `upload`; a new picture of any kind replaces the old one.
+
+## AI pictures
+
+Every category and product can have a picture drawn by the **Gemini image model**, all in one style so the shop looks designed:
+
+> A clean, bright, flat 3D style illustration of *subject*, centered, soft natural lighting, plain very light cream background, no text, no letters, no brand names, no logos, no packaging labels, square, high quality, appetizing, suitable for a grocery app icon.
+
+- **Model.** `IMAGE_MODEL` in `.env`, default `gemini-nano-banana-2.1` (the model the current Gemini documentation recommends for new projects; `gemini-3.1-flash-lite-image`, `gemini-3.1-flash-image` and `gemini-3-pro-image` also exist). The request follows the Gemini API documentation (<https://aistudio.google.com/docs/image-generation>): `POST https://generativelanguage.googleapis.com/v1beta/interactions` with the `x-goog-api-key` header and `{"model": ..., "input": <prompt>, "response_format": {"type": "image", "aspect_ratio": "1:1"}}`. The answer is read tolerantly (the docs do not show a raw example of it).
+- **Subjects.** `app/image_ai.py` holds a clear English subject for each of the 13 categories and 60 starter products (for example "a small heap of yellow toor dal lentils and a bowl of dal"). Packaged items show the food or item, never a branded packet. A product the shopkeeper adds later gets a generic subject built from its name.
+- **Pipeline.** The picture goes through the same pipeline as every photo: resized to fit 600 x 600, converted to WebP, stored in `product_images` with `source = 'ai'` and the **prompt** (so it can be drawn again), and linked with `image_id`.
+- **Script.** Run from the project folder:
+
+```powershell
+python -m app.generate_images                  # every category and product without a picture
+python -m app.generate_images --limit 5        # a cheap first test of 5 pictures
+python -m app.generate_images --product 12     # draw product 12 again (replaces its picture)
+python -m app.generate_images --category 3     # draw category 3 again
+python -m app.generate_images --no-check       # skip the text and logo check
+```
+
+  It only fills what is missing, waits 3 seconds between requests, and retries politely when Google says "too many requests". It prints one line per item and a final count. Each picture is shown to a Gemini text model that answers "does this contain text, letters or logos?"; if so it is drawn again (up to 2 more times).
+- **Admin.** On `/admin/products` the photo box has **Generate with AI** next to **Upload photo** and **Find free photo**, for products and categories. When a new product is added the page offers to draw its picture with one tap.
+- **Cost.** Image models are paid: about **3.4 US cents (USD 0.0336) per picture** at the time of writing, so the 13 categories and 60 starter products cost about **2.5 US dollars**, plus any redraws. Check <https://aistudio.google.com/docs/pricing>. **The free Gemini plan allows no image requests at all** (Google answers "limit: 0 requests per day on Free Tier"). The script and the button then stop with a clear message: turn on billing for the key's project in Google AI Studio and run the script again.
+- **Fallback.** If a picture cannot be made, the shop shows the letter tile.
+
+## Languages on the shop
+
+The customer shop has a language switcher in the header: **English, हिन्दी, मराठी**. It is the same switcher and the same translation table (`frontend/lib/i18n.ts`) as the admin pages, so there is one translation system for the whole app, and the choice is remembered in the browser (`localStorage`). The default is English, or Hindi when the browser language is Hindi.
+
+- **All customer text is translated:** header, search placeholder, banners, section titles, ADD / View cart / Checkout, the cart, free delivery messages, checkout labels and errors, empty states and the thank you screen.
+- **Names of categories and products.** Optional columns `name_hi` and `name_mr`. Fill them once with Gemini (the normal chat model, which also works on the free plan):
+
+```powershell
+python -m app.translate_catalogue          # only the names that are still missing
+python -m app.translate_catalogue --force  # write every name again (replaces edits)
+```
+
+  It asks for the natural names people really say ("Toor dal" as "तूर दाल", "Basmati rice" as "बासमती चावल"). The names are machine written, so please read them once. The shopkeeper can edit them on `/admin/products` (the **अ** button on a product row, and the category edit form). **If a translation is missing or empty, the English name is shown.**
+- **Search works in every language.** A word typed must be found in the English, Hindi or Marathi name, the category names (in all three languages) or the Hinglish keywords, so "चावल", "तांदूळ", "chawal" and "rice" all find the rice items, whichever language the page shows. Hindi and Marathi letters keep their vowel signs (only ASCII punctuation is removed). The backend has the same rule (`search_products` in `app/prices.py`).
+- **The WhatsApp order message to the shopkeeper always lists product names in English** (the shopkeeper's catalogue language), together with the customer's details, so it can always be read.
+- **Fonts.** Noto Sans Devanagari is loaded beside Inter for Hindi and Marathi.
+
+## Free delivery
+
+`FREE_DELIVERY_ABOVE` in `.env` (default **99**) is the one number behind free delivery. The server sends it with the shop catalogue, and the website uses it for:
+
+- the banner ("Free delivery above Rs. 99", in all three languages; with `0` the banner disappears),
+- the cart and the checkout: a small progress message, "Add Rs. 24 more for free delivery", until the total reaches the amount, then "You get free delivery",
+- the thank you screen.
+
+The rule lives in one place on each side (`app/delivery.py` and `frontend/lib/delivery.ts`): an order of exactly the amount or more is free. Free delivery here is a message to the customer; the delivery itself is arranged on WhatsApp like the payment.
+
+## Navbar login button
+
+The shop header has a **Shop login** button on the right (with a store icon; an icon-only button with an aria label on phones). If the shopkeeper is already logged in it changes to **Dashboard** and goes straight to `/admin/dashboard`. The old "Shopkeeper login" link in the footer is gone.
+
+## Dashboard
+
+`/admin/dashboard` has the 7 / 14 / 30 day buttons at the top. They control every chart. Below the udhaar charts there is an **Orders from the shop** section:
+
+- four stat cards: orders in the range, their total value, the average order and new orders waiting,
+- a bar graph of orders per day (bars in the orders colour `#F2B705` with a darker `#C99400` outline; hover or use the arrow keys for the number of orders and the order value in rupees),
+- a **Show as table** button, like the other charts.
+
+Orders are counted on their **Indian date** (an order at 11:30 pm India time is that day's order, not the next day's, as it would be in UTC), and cancelled orders are left out. The udhaar given bars are `#D93025`, payments received `#0C831F` and the outstanding line is green.
+
+## WhatsApp message formats
+
+WhatsApp shows `*text*` in bold and keeps line breaks. **Every message is built in one file, `app/messages.py`**, so the formats are the same everywhere and the website only opens the ready-made link.
+
+**Customer bill** (the "Share on WhatsApp" button on the bill page; the labels are also written in Hindi and Marathi when the website is in those languages):
+
+```text
+*Sharma Kirana Store*
+Bill No: HK-12-20261111
+Customer: Rahul Tiwari
+Period: 1 Nov 2026 to 11 Nov 2026
+
+*Purchases*
+11 Nov: Toor dal 2 kg, Basmati rice 1 kg = Rs. 365
+12 Nov: Masala chips x3 = Rs. 30
+
+*Payments*
+12 Nov: Rs. 200
+
+Previous balance: Rs. 0
+Total purchases: Rs. 395
+Total paid: Rs. 200
+*Balance due: Rs. 195*
+
+View full bill: https://your-site/bill/?t=...
+Thank you for shopping with us.
+```
+
+A section with no rows is left out. With more than 15 days of purchases only the latest 10 days are listed, followed by "and X more days, see full bill" (payments are cut the same way), so the `wa.me` link never becomes too long. The totals always count every day.
+
+**The public "View full bill" link.** `/bill/?t=TOKEN` is a public, read only page for ONE customer and ONE date range, with a **Download PDF / Print** button and no menu. The token is signed with `SESSION_SECRET` (`itsdangerous`, with its own salt), holds only the customer id and the dates, and stops working after 30 days. It cannot be guessed or edited (changing a letter makes it invalid), it cannot be used as a login cookie (and the cookie cannot be used as a bill token), and the server returns only that customer's bill, so the rest of the khata stays private. An invalid or expired link shows a friendly message. Changing `SESSION_SECRET` makes every sent bill link stop working. The link address comes from the shopkeeper's own browser address (the `Origin` header, or `X-Forwarded-Proto` and the host behind Render).
+
+**Customer order** (the "Order on WhatsApp" message to the shop):
+
+```text
+*Sharma Kirana Store*
+*Order #23*
+
+1. Toor dal (1 kg) x 2 = Rs. 280
+2. Basmati rice (1 kg) x 1 = Rs. 85
+3. Masala chips (1 pack) x 3 = Rs. 30
+
+*Total: Rs. 395*
+
+Name: Rahul Tiwari
+Phone: 9876543210
+Address: 12, Shanti Nagar, Andheri East
+Landmark: Near the temple
+Note: Please deliver after 6 PM
+```
+
+**Payment reminder** (the polite sentence is written by the AI in the chosen language; the shop name and the balance are added by `messages.py`, so the amount is always exact):
+
+```text
+*Sharma Kirana Store*
+Namaste Rahul ji, a gentle reminder that a payment is pending on your account. Thank you!
+
+*Balance due: Rs. 1,240*
+Last payment: 12 Oct 2026
+```
 
 ## Customer bills
 
-Every customer in Khata has a **Generate Bill** button (also in the customer panel). It opens `/bill/?customer=ID` (a query parameter, because the website is a static export and cannot use `[id]` routes).
+Every customer in Khata has a **Generate Bill** button (also in the customer panel). It opens `/admin/bill/?customer=ID` (a query parameter, because the website is a static export and cannot use `[id]` routes). The public copy that customers open from WhatsApp is `/bill/?t=TOKEN` (see "WhatsApp message formats").
 
 The bill has:
 
@@ -417,7 +625,7 @@ balance due = previous balance + total purchases - total paid
 Everything is calculated from the transactions when the bill is opened. Nothing is stored. Days follow Indian time (IST).
 
 - **Download PDF / Print** uses the browser's print dialog (choose "Save as PDF" to get a file). A print stylesheet hides the menus and buttons and removes colours and backgrounds, so the bill prints as plain black on white, on one A4 page for a normal bill.
-- **Share on WhatsApp** opens a `wa.me` link to the customer's number with a short, polite text: total purchases, total paid, balance due and the shop name. If the customer has no phone number, the page shows the "add phone number" form instead.
+- **Share on WhatsApp** opens a `wa.me` link to the customer's number with the structured bill message (see "WhatsApp message formats") and the public "View full bill" link. **Copy link** copies that public link. If the customer has no phone number, the page shows the "add phone number" form instead.
 
 ## WhatsApp: wa.me links and the Cloud API
 
@@ -445,22 +653,55 @@ python -m evals.evaluate
 
 The evals price items from the fixed starter catalogue, not from your products table, so editing prices never changes their result. The script pauses between messages because the free Gemini plan allows about 15 requests per minute, so a full run takes a few minutes. Last run: **34 of 34 correct (100%)**, including all 9 voice-style messages.
 
-**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules, the routing functions, the translation table (every sentence exists in all three languages), the numbers behind the charts, the bill (grouping by day, previous balance, totals and the endpoint), the speech providers (Sarvam first, Gemini as the fallback, and the `/api/voice` endpoint) and the "one total for many items" rule with a fake model. The shop is covered too (`tests/test_shop.py`): order totals come from database prices and not from the request, bad orders are rejected (unavailable or unknown products, quantities above 50, invalid phones, too many orders), the exact WhatsApp message and link encoding, "Add to khata as udhaar" (right credit, never twice, retry after a failure), every private route answering 401 without a login, the login cookie and rate limit, Hinglish product search, and the AI price lookup. The database is replaced by a fake (and blocked by default), so they need no internet, no database and no API key.
+**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules, the routing functions, the translation table (every sentence exists in all three languages), the numbers behind the charts, the bill (grouping by day, previous balance, totals and the endpoint), the speech providers (Sarvam first, Gemini as the fallback, and the `/api/voice` endpoint) and the "one total for many items" rule with a fake model. Languages and AI pictures are covered by `tests/test_languages_ai.py`: the free delivery rule, the language fallback (a missing translation shows English), search in English, Hinglish, Hindi and Marathi, the AI prompt and subjects, reading Gemini's answer, its error codes, the generation script (retries, free plan stop, text redraws) and the routes that carry the new fields. Photos, messages and bills are covered by `tests/test_photos_messages.py`: upload checks (type, 5 MB limit, damaged and fake pictures), the resize to WebP, the Pexels helper with a fake internet, the exact bill, order and reminder messages (including the 15 day cut off), the signed bill link (valid, edited, wrong secret, expired, never another customer) and orders per day on Indian dates. The shop is covered too (`tests/test_shop.py`): order totals come from database prices and not from the request, bad orders are rejected (unavailable or unknown products, quantities above 50, invalid phones, too many orders), the exact WhatsApp message and link encoding, "Add to khata as udhaar" (right credit, never twice, retry after a failure), every private route answering 401 without a login, the login cookie and rate limit, Hinglish product search, and the AI price lookup. The database is replaced by a fake (and blocked by default), so they need no internet, no database and no API key.
 
 ```powershell
 python -m pytest
 ```
 
-Last run: 177 passed.
+Last run: 302 passed.
 
 ## Deploy on Render (one service)
 
-The `Dockerfile` builds the Next.js static export, installs the Python packages and starts `uvicorn` on the `PORT` that Render provides. `render.yaml` describes a single web service in the Ohio region with a health check at `/api/health`.
+The `Dockerfile` builds the Next.js static export (the `frontend/public/images` folder goes into it), installs the Python packages and starts `uvicorn` on the `PORT` that Render provides, with `--proxy-headers` so the app sees the real visitor address and https behind Render's proxy. `render.yaml` describes a single web service in the Ohio region with a health check at `/api/health`. The same image was built and started with Docker on a Windows computer before this was written.
 
-1. Push the repository to GitHub (`.env`, `venv`, `node_modules` and `.next` are ignored).
-2. In Render choose **New**, then **Blueprint**, and select the repository.
-3. Render lists every environment variable from `render.yaml`. Fill in at least `GEMINI_API_KEY`, `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET` and `SHOP_WHATSAPP_NUMBER` (the app does not start without them). The others can stay empty to use the defaults or to skip WhatsApp and Langfuse.
-4. Deploy. When the health check passes, open the Render URL.
+**Before you deploy: checklist**
+
+- The code is on GitHub (`.env`, `venv`, `node_modules` and `frontend/out` are ignored, so no secret is pushed).
+- You have a Neon database and its connection string.
+- You have a Gemini API key (the chat, voice and translations use it).
+
+**Steps**
+
+1. In Render choose **New**, then **Blueprint**, and select the repository. Render reads `render.yaml`.
+2. Render asks for the values marked `sync: false`. Fill in:
+
+| Variable | Required | What to put |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | yes | Your Gemini key |
+| `DATABASE_URL` | yes | The Neon connection string. **Use the plain string from Neon's Connect button, without the `hostaddr=` part** that you added on your own computer to get around a DNS block: that part pins one IP address, and Render does not need it |
+| `ADMIN_PASSWORD` | yes | The password for `/admin` |
+| `SHOP_WHATSAPP_NUMBER` | yes | `91` and 10 digits, for example `919876543210` |
+| `SESSION_SECRET` | automatic | Render generates it (`generateValue: true`). Changing it logs everyone out and breaks sent bill links |
+| `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE`, `OVERDUE_DAYS`, `CHAT_MODEL` | no | Leave empty for the defaults |
+| `FREE_DELIVERY_ABOVE`, `IMAGE_MODEL` | no | Already filled (`99` and `gemini-nano-banana-2.1`) |
+| `PEXELS_API_KEY`, `SARVAM_API_KEY`, `WHATSAPP_*`, `LANGFUSE_*` | no | Only if you use them |
+
+3. Deploy. The first build takes a few minutes. When the health check passes, open the Render URL: the shop is at `/` and the shopkeeper login at `/admin`.
+4. Open `/admin`, log in, and check Products, Orders and the Dashboard.
+
+**What happens on the first start.** The app creates the tables it needs (it only adds, it never deletes), adds the 60 starter products if the products table is empty, and opens its connections to Neon. If you already used the same Neon database from your own computer, nothing is lost and nothing is added twice, because the shop data lives in the database, not on the server.
+
+**What is stored where (so a restart loses nothing).**
+- Customers, orders, products, prices, translations and the pictures uploaded or made on the Products page: in the Neon database.
+- The 13 category pictures: files in `frontend/public/images/categories` (committed to the repository, so they are rebuilt into every deploy).
+- The Render disk is wiped on every restart, and nothing important is kept on it.
+
+**Free plan notes.** A free Render service goes to sleep after about 15 minutes without visits, and the first visit afterwards takes up to a minute to wake it. Neon's free database also pauses when idle, so the first request after a quiet period can be slow. Both are normal. The in-memory rate limits restart when the service restarts.
+
+**Running the one-off scripts.** Render's free plan has no shell. Run `python -m app.translate_catalogue` and `python -m app.generate_images` (or `python -m app.fetch_images`) on your own computer: they use the same Neon database as the deployed site, so the result appears on the live shop at once.
+
+**Updating.** Push to the `main` branch on GitHub and Render builds and deploys again by itself.
 
 You can test the same image locally if you have Docker:
 
@@ -474,7 +715,9 @@ docker run --rm -p 8000:8000 --env-file .env hisaabkitaab
 - **One shopkeeper password.** There are no user accounts, roles or password reset. Everyone with the password has full access. To change it, change `ADMIN_PASSWORD` and restart.
 - **Orders are not payments.** The shop does not take money. An order is a WhatsApp message to the shop, and delivery and payment are arranged there.
 - **The order reaches the shop only when the customer presses send in WhatsApp.** The order is also saved in the Orders page right away, so a customer who never presses send still shows up there as a new order.
-- **The shop page is in English only.** The shopkeeper pages have English, Hindi and Marathi.
+- **AI pictures need a paid Gemini plan.** The free plan allows no image requests, so until billing is turned on the shop shows letter tiles. The way Gemini's image answer is read was written from the documentation and has not been tried against a real successful answer.
+- **Hindi and Marathi names are machine written.** Please read them once and fix any that sound wrong on `/admin/products`.
+- **A translated name is not used by the AI chat.** Notes are still read in English or Hinglish names; Hindi and Marathi names are for the shop page.
 - **No stock counts.** An item is either available or out of stock.
 - **Rate limits live in memory.** The login and per-address order limits reset when the server restarts (the per-phone order limit is counted in the database).
 - **One shop, one ledger.** There are no user accounts or multiple shops.

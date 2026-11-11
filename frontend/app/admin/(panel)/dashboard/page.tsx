@@ -8,13 +8,15 @@
 //   3. Two charts by day: udhaar given next to payments received, and how
 //      the total outstanding is growing.
 //   4. Two tables: the top 5 dues and the overdue customers.
-//   5. A box with the number of new shop orders, linking to the Orders page.
+//   5. An Orders section for the shop orders: four stat cards (orders in the range,
+//      their total value, the average order, new orders waiting) and a bar graph of
+//      orders per day, using the same 7 / 14 / 30 day buttons.
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import Chart, { type ChartPoint, type ChartSeries } from "@/components/Chart";
 import { Amount, EmptyState, ErrorBox, PageHeader, Panel, Segmented, Skeleton, Stat } from "@/components/ui";
-import { getCustomers, getDailyStats, getOrderCounts, getOverdue, getTopDues } from "@/lib/api";
+import { getCustomers, getDailyStats, getOrderStats, getOverdue, getTopDues } from "@/lib/api";
 import { formatDay, formatDayLong, formatRupees } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
@@ -36,8 +38,9 @@ export default function DashboardPage() {
   // A new loader (and so a new request) is made whenever the period changes
   const loadSeries = useCallback(() => getDailyStats(days), [days]);
   const stats = useAsync(loadSeries);
-  // How many shop orders are new (the box under the headline numbers)
-  const orderCounts = useAsync(getOrderCounts);
+  // Orders per day for the same period (the Orders section)
+  const loadOrders = useCallback(() => getOrderStats(days), [days]);
+  const orderStats = useAsync(loadOrders);
 
   const owing = (lists.data?.customers ?? []).filter((customer) => customer.balance > 0);
   const series = stats.data ?? [];
@@ -59,9 +62,22 @@ export default function DashboardPage() {
     { key: "outstanding", name: t("chart.outstanding"), color: "var(--color-chart-line)" },
   ];
 
+  const orderSeries: ChartSeries[] = [
+    { key: "orders", name: t("chart.orders"), color: "var(--color-chart-orders)", outline: "var(--color-chart-orders-outline)" },
+  ];
+  const orderPoints: ChartPoint[] = (orderStats.data?.series ?? []).map((point) => ({
+    key: point.date,
+    label: formatDay(point.date, locale),
+    longLabel: formatDayLong(point.date, locale),
+    // "value" is not drawn as a bar; it is the rupee amount shown in the tooltip and the table
+    values: { orders: point.orders, value: point.value },
+  }));
+  const orderSummary = orderStats.data?.summary;
+
   const retryAll = () => {
     lists.reload();
     stats.reload();
+    orderStats.reload();
   };
 
   return (
@@ -78,9 +94,9 @@ export default function DashboardPage() {
         />
       </div>
 
-      {(lists.error !== undefined || stats.error !== undefined) && (
+      {(lists.error !== undefined || stats.error !== undefined || orderStats.error !== undefined) && (
         <div className="mb-4">
-          <ErrorBox error={lists.error ?? stats.error} onRetry={retryAll} />
+          <ErrorBox error={lists.error ?? stats.error ?? orderStats.error} onRetry={retryAll} />
         </div>
       )}
 
@@ -106,23 +122,6 @@ export default function DashboardPage() {
           </div>
         </Panel>
       </div>
-
-      {/* New orders from the online shop */}
-      <Panel className="mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Stat
-            label={t("dashboard.newOrders")}
-            value={orderCounts.data ? orderCounts.data.new : "-"}
-            tone={orderCounts.data && orderCounts.data.new > 0 ? "red" : "plain"}
-          />
-          <Link
-            href="/admin/orders/"
-            className="inline-flex min-h-11 items-center rounded-md border border-line-strong bg-surface px-4 font-medium hover:border-brand hover:bg-brand-soft"
-          >
-            {t("dashboard.openOrders")}
-          </Link>
-        </div>
-      </Panel>
 
       {/* Charts. While reloading, the old chart stays visible and fades a little */}
       <div className={`mt-4 grid gap-4 lg:grid-cols-2 ${stats.loading && stats.data ? "opacity-60" : ""}`}>
@@ -152,6 +151,53 @@ export default function DashboardPage() {
           )}
         </Panel>
       </div>
+
+      {/* Orders from the shop */}
+      <section aria-labelledby="orders-heading" className="mt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="orders-heading" className="text-lg font-bold">
+            {t("dashboard.ordersTitle")}
+          </h2>
+          <Link
+            href="/admin/orders/"
+            className="inline-flex min-h-11 items-center rounded-lg border border-line-strong bg-surface px-4 font-medium hover:border-leaf hover:bg-leaf-light"
+          >
+            {t("dashboard.openOrders")}
+          </Link>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Panel>
+            <Stat label={t("dashboard.ordersInRange")} value={orderSummary ? orderSummary.orders : "-"} />
+          </Panel>
+          <Panel>
+            <Stat label={t("dashboard.ordersValue")} value={orderSummary ? formatRupees(orderSummary.total_value) : "-"} />
+          </Panel>
+          <Panel>
+            <Stat label={t("dashboard.ordersAverage")} value={orderSummary ? formatRupees(orderSummary.average_value) : "-"} />
+          </Panel>
+          <Panel>
+            <Stat
+              label={t("dashboard.ordersWaiting")}
+              value={orderSummary ? orderSummary.new_orders : "-"}
+              tone={orderSummary && orderSummary.new_orders > 0 ? "red" : "plain"}
+            />
+          </Panel>
+        </div>
+        <Panel className={`mt-4 ${orderStats.loading && orderStats.data ? "opacity-60" : ""}`}>
+          {orderStats.data ? (
+            <Chart
+              kind="bars"
+              title={t("chart.ordersPerDay")}
+              series={orderSeries}
+              points={orderPoints}
+              valueKind="count"
+              extra={{ name: t("chart.orderValue"), value: (point) => point.values.value ?? 0 }}
+            />
+          ) : (
+            <Skeleton className="h-72" />
+          )}
+        </Panel>
+      </section>
 
       {/* Tables */}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

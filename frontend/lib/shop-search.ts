@@ -1,31 +1,44 @@
 // shop-search.ts
-// Job of this file: the search box of the customer shop.
-// A product matches when EVERY word typed is found in its name, its category
-// name or its Hinglish keywords (the backend adds words like "chawal" to rice
-// and "daal" to dal). Plural words match singular ones: "biscuit" finds
-// "Glucose biscuits". The backend has the same rule in app/prices.py.
+// Job of this file: the search box of the customer shop, in every language.
+// A product matches when EVERY word typed is found in its English, Hindi or Marathi
+// name, its category names, or its Hinglish keywords (the backend adds words like
+// "chawal" to rice and "daal" to dal). So "rice", "chawal" and "चावल" all find the
+// rice items, whichever language the shop is showing. Plural words match singular
+// ones: "biscuit" finds "Glucose biscuits". The backend has the same rule
+// (search_products in app/prices.py).
 
 import type { ShopCategory, ShopProduct } from "./types";
 
-/** Lowercase letters and digits only, split into words. */
-function words(text: string): string[] {
-  return text
+/**
+ * Lowercase words of any script. Only ASCII punctuation is removed, so Hindi and
+ * Marathi letters (with their vowel signs) stay whole.
+ */
+function words(text: string | null | undefined): string[] {
+  return (text ?? "")
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/[!-/:-@[-`{-~]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
 }
 
-/** Drops a plural "s" from longer words: biscuits becomes biscuit. */
+/** Drops a plural "s" from longer English words: biscuits becomes biscuit. */
 function singular(word: string): string {
   return word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+}
+
+/** All the text one product is searched in (all three languages, its category and its keywords). */
+function haystackOf(product: ShopProduct, category: ShopCategory): string {
+  return [product.name, product.name_hi, product.name_mr, category.name, category.name_hi, category.name_mr, product.keywords]
+    .flatMap(words)
+    .map(singular)
+    .join(" ");
 }
 
 /** True if the product fits what the customer typed. An empty search matches everything. */
 export function productMatches(product: ShopProduct, category: ShopCategory, query: string): boolean {
   const wanted = words(query).map(singular);
   if (wanted.length === 0) return true;
-  const haystack = words(`${product.name} ${category.name} ${product.keywords}`).map(singular).join(" ");
+  const haystack = haystackOf(product, category);
   return wanted.every((word) => haystack.includes(word));
 }
 

@@ -7,14 +7,11 @@
 #   4. "Add to khata as udhaar": one credit entry for the whole order, once only.
 # The database is reached only through app.database, so tests can replace it.
 
-import re
 
 from app import database as db
-from app.config import SHOP_WHATSAPP_NUMBER
-from app.formatting import format_rupees
+from app.config import SHOP_NAME, SHOP_WHATSAPP_NUMBER
+from app.messages import order_message
 from app.whatsapp import build_wa_link, normalize_phone
-
-APP_NAME = "HisaabKitaab"
 
 # One item can be ordered at most 50 times, and one cart holds at most 50 different items
 MAX_QUANTITY = 50
@@ -194,31 +191,11 @@ def build_order_message(
     note: str | None,
 ) -> str:
     """
-    The text the customer sends to the shop on WhatsApp. `phone` may be stored
-    (91XXXXXXXXXX) or plain; it is shown as 10 digits. Landmark and note lines
-    are left out when they are empty.
+    The text the customer sends to the shop on WhatsApp (bold shop name and order
+    number, numbered items, bold total, then the customer's details).
+    The layout itself lives in messages.order_message, like every other message.
     """
-    ten_digits = phone[2:] if re.fullmatch(r"91\d{10}", phone) else phone
-    rows = [
-        f"{number}. {line['product_name']} ({line['unit']}) x {line['quantity']} = {format_rupees(line['line_total'])}"
-        for number, line in enumerate(lines, start=1)
-    ]
-    parts = [
-        f"New order #{order_id} from {APP_NAME}",
-        f"Name: {name}",
-        f"Phone: {ten_digits}",
-        "",
-        *rows,
-        "",
-        f"Total: {format_rupees(total)}",
-        "",
-        f"Address: {address}",
-    ]
-    if landmark:
-        parts.append(f"Landmark: {landmark}")
-    if note:
-        parts.append(f"Note: {note}")
-    return "\n".join(parts)
+    return order_message(SHOP_NAME, order_id, name, phone, lines, total, address, landmark, note)
 
 
 def build_order_link(message: str) -> str:

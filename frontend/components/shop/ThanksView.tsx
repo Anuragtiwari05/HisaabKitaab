@@ -1,26 +1,33 @@
 "use client";
 
 // shop/ThanksView.tsx
-// Job of this file: the "Thank you" screen shown after an order was saved.
-// It shows the order number, the items and the total, and a button to open
-// WhatsApp again, because the browser may have blocked the window that
-// opens by itself (the order only reaches the shop when the customer
+// Job of this file: the "Thank you" screen shown after an order was saved, in the
+// chosen language. It shows the order number, the items and the total, the free delivery
+// result, and a button to open WhatsApp again, because the browser may have blocked the
+// window that opens by itself (the order only reaches the shop when the customer
 // presses send in WhatsApp).
 
 import { useEffect } from "react";
 import { formatRupees } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+import { localName, type Named } from "@/lib/names";
 import type { PlacedOrder } from "@/lib/types";
-import { CheckIcon, WhatsAppIcon } from "../Icons";
+import { CheckIcon, TruckIcon, WhatsAppIcon } from "../Icons";
 
 export default function ThanksView({
   order,
   customerName,
+  namesById,
   onContinue,
 }: {
   order: PlacedOrder;
   customerName: string;
+  /** The shop's product names by id, to show each item in the chosen language (English if not found). */
+  namesById: Map<number, Named>;
   onContinue: () => void;
 }) {
+  const { t, lang } = useI18n();
+
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, []);
@@ -29,55 +36,60 @@ export default function ThanksView({
 
   return (
     <div className="mx-auto max-w-xl px-4 py-8">
-      <div className="rounded-md border border-line bg-surface p-5 text-center">
+      <div className="rounded-xl border border-line bg-surface p-5 text-center">
         <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-payment-soft text-payment">
           <CheckIcon width={30} height={30} />
         </span>
-        <h1 className="mt-3 text-[26px] font-semibold leading-tight">Thank you{firstName ? `, ${firstName}` : ""}!</h1>
-        <p className="mt-1 text-lg">
-          Your order number is <strong className="tabular-nums">#{order.order_id}</strong>
-        </p>
-        <p className="mt-3 rounded-md bg-warn-soft px-3 py-2 text-warn">
-          One more step: press <strong>send</strong> in WhatsApp so the shop gets your order. If WhatsApp did not open, use the button below.
-        </p>
+        <h1 className="mt-3 text-[26px] font-bold leading-tight">{firstName ? t("shop.thanks", { name: firstName }) : t("shop.thanksNoName")}</h1>
+        <p className="mt-1 text-lg font-semibold tabular-nums">{t("shop.orderNumber", { id: order.order_id })}</p>
+        <p className="mt-3 rounded-lg bg-yellow-light px-3 py-2 text-ink">{t("shop.oneMoreStep")}</p>
+        {order.delivery?.free && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-payment-soft px-3 py-2 text-sm font-semibold text-payment">
+            <TruckIcon width={18} height={18} />
+            {t("shop.deliveryFree")}
+          </p>
+        )}
 
         <a
           href={order.whatsapp_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-lg font-semibold text-white hover:bg-brand-dark"
+          className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-action px-4 text-lg font-bold text-white hover:bg-action-dark"
         >
           <WhatsAppIcon width={22} height={22} />
-          Open WhatsApp again
+          {t("shop.openWhatsappAgain")}
         </a>
         <button
           type="button"
           onClick={onContinue}
-          className="mt-3 min-h-12 w-full rounded-md border border-line-strong bg-surface px-4 font-semibold hover:border-brand hover:bg-brand-soft"
+          className="mt-3 min-h-12 w-full rounded-xl border border-line-strong bg-surface px-4 font-semibold hover:border-action hover:bg-yellow-light"
         >
-          Continue shopping
+          {t("shop.continueShopping")}
         </button>
       </div>
 
-      <section aria-labelledby="your-order-heading" className="mt-4 rounded-md border border-line bg-surface">
-        <h2 id="your-order-heading" className="px-4 pt-4 text-xl font-semibold">
-          Your order
+      <section aria-labelledby="your-order-heading" className="mt-4 rounded-xl border border-line bg-surface">
+        <h2 id="your-order-heading" className="px-4 pt-4 text-xl font-bold">
+          {t("shop.yourOrder")}
         </h2>
         <ul className="mt-3 divide-y divide-line border-y border-line">
-          {order.items.map((item) => (
-            <li key={item.product_id} className="flex items-start justify-between gap-3 px-4 py-2.5">
-              <span className="min-w-0">
-                <span className="block font-medium leading-snug">{item.product_name}</span>
-                <span className="text-muted">
-                  {item.unit} · {formatRupees(item.price)} x {item.quantity}
+          {order.items.map((item) => {
+            const known = namesById.get(item.product_id);
+            return (
+              <li key={item.product_id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+                <span className="min-w-0">
+                  <span className="block font-medium leading-snug">{known ? localName(known, lang) : item.product_name}</span>
+                  <span className="text-sm text-muted">
+                    {item.unit} · {formatRupees(item.price)} x {item.quantity}
+                  </span>
                 </span>
-              </span>
-              <span className="font-semibold tabular-nums">{formatRupees(item.line_total)}</span>
-            </li>
-          ))}
+                <span className="font-semibold tabular-nums">{formatRupees(item.line_total)}</span>
+              </li>
+            );
+          })}
         </ul>
         <div className="flex items-baseline justify-between p-4">
-          <p className="text-lg font-semibold">Total</p>
+          <p className="text-lg font-semibold">{t("shop.total")}</p>
           <p className="text-2xl font-bold tabular-nums">{formatRupees(order.total)}</p>
         </div>
       </section>

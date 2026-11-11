@@ -18,6 +18,9 @@ fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9
 
+# Resizing and converting product photos to WebP
+Pillow>=10,<13
+
 # Signed login cookie for the shopkeeper pages
 itsdangerous>=2.1,<3
 

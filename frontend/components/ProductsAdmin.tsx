@@ -8,6 +8,10 @@
 //   - One tap to mark a product available or out of stock.
 //   - Add products, delete products (asks first), move products up and down.
 //   - Add, rename, reorder and delete categories (only empty ones can be deleted).
+//   - A photo for every product and category: tap the small picture to upload your own,
+//     draw one with AI, find a free one on Pexels, or remove it (see PhotoDialog.tsx).
+//   - Hindi and Marathi names for every product and category (empty means: the shop shows English).
+//   - After a new product is added, one tap draws its picture with AI.
 // The customer shop and the AI price lookup read the same products, so every
 // change here shows up there at once.
 
@@ -20,6 +24,7 @@ import {
   deleteCategory,
   deleteProduct,
   errorKey,
+  generateAiPhoto,
   getAdminCatalogue,
   moveCategory,
   moveProduct,
@@ -28,15 +33,46 @@ import {
 } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import { productMatches } from "@/lib/shop-search";
-import type { AdminCategory, AdminProduct, ShopCategory } from "@/lib/types";
+import type { AdminCategory, AdminProduct, PhotoInfo, ShopCategory } from "@/lib/types";
 import { useAsync } from "@/lib/useAsync";
 import ConfirmDialog from "./ConfirmDialog";
-import { ArrowDownIcon, ArrowUpIcon, CheckIcon, PencilIcon, PlusIcon, SearchIcon, StoreIcon, TrashIcon } from "./Icons";
+import PhotoDialog from "./PhotoDialog";
+import ProductImage from "./shop/ProductImage";
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, PencilIcon, PlusIcon, SearchIcon, SparklesIcon, StoreIcon, TrashIcon } from "./Icons";
 import { EmptyState, ErrorBox, ListSkeleton, PageHeader, Panel } from "./ui";
 
 const field = "min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 hover:border-ink/40";
 const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-md border border-line-strong bg-surface hover:border-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:bg-surface";
+
+/** The small picture that opens the photo box. Shows the photo, or a letter tile when there is none. */
+function PhotoButton({
+  name,
+  photo,
+  onOpen,
+  size,
+}: {
+  name: string;
+  photo: PhotoInfo;
+  onOpen: () => void;
+  size: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("photo.buttonFor", { name })}
+      title={t("photo.button")}
+      className={`relative shrink-0 overflow-hidden rounded-lg border border-line-strong hover:border-leaf ${size}`}
+    >
+      <ProductImage imageId={photo.image_id} src={photo.static_image_url} name={name} className="size-full" letterSize="text-xl" />
+      <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-px text-center text-[10px] font-semibold uppercase leading-4 text-white">
+        {t("photo.button")}
+      </span>
+    </button>
+  );
+}
 
 /** What to show above the list after something worked or failed. */
 interface Flash {
@@ -54,6 +90,7 @@ function ProductRow({
   onChanged,
   onFail,
   onAskDelete,
+  onOpenPhoto,
 }: {
   product: AdminProduct;
   isFirst: boolean;
@@ -61,6 +98,7 @@ function ProductRow({
   onChanged: () => void;
   onFail: (error: unknown) => void;
   onAskDelete: (product: AdminProduct) => void;
+  onOpenPhoto: (product: AdminProduct) => void;
 }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "invalid">("idle");
@@ -68,6 +106,8 @@ function ProductRow({
   // The switch shows the new state at once, before the server answers
   const [pendingAvailable, setPendingAvailable] = useState<boolean | null>(null);
   const available = pendingAvailable ?? product.is_available;
+  // The Hindi and Marathi name boxes are hidden until asked for, to keep the row short
+  const [showNames, setShowNames] = useState(false);
 
   /** Saves one changed field. `reset` puts the old text back in the box when the value is not acceptable. */
   const save = async (changes: Parameters<typeof updateProduct>[1], reset?: () => void) => {
@@ -85,11 +125,17 @@ function ProductRow({
   };
 
   /** Called when a box loses focus or Enter is pressed: checks the text and saves it if it changed. */
-  const commit = (which: "name" | "unit" | "price", input: HTMLInputElement) => {
+  const commit = (which: "name" | "name_hi" | "name_mr" | "unit" | "price", input: HTMLInputElement) => {
     const text = input.value.trim();
     const restore = () => {
-      input.value = which === "price" ? String(product.price) : product[which];
+      input.value = which === "price" ? String(product.price) : (product[which] ?? "");
     };
+    // Hindi and Marathi names may be empty (then the shop shows English)
+    if (which === "name_hi" || which === "name_mr") {
+      setStatus("idle");
+      if (text !== (product[which] ?? "")) void save({ [which]: text }, restore);
+      return;
+    }
     if (which === "price") {
       const price = Number(text);
       if (!Number.isInteger(price) || price < 1) {
@@ -112,7 +158,7 @@ function ProductRow({
     if (text !== product[which]) void save({ [which]: text }, restore);
   };
 
-  const onEnter = (which: "name" | "unit" | "price") => (event: KeyboardEvent<HTMLInputElement>) => {
+  const onEnter = (which: "name" | "name_hi" | "name_mr" | "unit" | "price") => (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
       commit(which, event.currentTarget);
@@ -134,16 +180,19 @@ function ProductRow({
 
   return (
     <li className="grid gap-2 border-b border-line px-3 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_110px_130px_150px_auto] md:items-center">
-      {/* key={...} makes the box show the new saved value after a reload */}
-      <input
-        key={`name-${product.id}-${product.name}`}
-        defaultValue={product.name}
-        maxLength={80}
-        aria-label={`${t("products.productName")}: ${product.name}`}
-        onBlur={(event) => commit("name", event.currentTarget)}
-        onKeyDown={onEnter("name")}
-        className={`${field} font-semibold`}
-      />
+      <div className="flex items-center gap-3">
+        <PhotoButton name={product.name} photo={product} onOpen={() => onOpenPhoto(product)} size="size-14" />
+        {/* key={...} makes the box show the new saved value after a reload */}
+        <input
+          key={`name-${product.id}-${product.name}`}
+          defaultValue={product.name}
+          maxLength={80}
+          aria-label={`${t("products.productName")}: ${product.name}`}
+          onBlur={(event) => commit("name", event.currentTarget)}
+          onKeyDown={onEnter("name")}
+          className={`${field} min-w-0 flex-1 font-semibold`}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-2 md:contents">
         <input
           key={`unit-${product.id}-${product.unit}`}
@@ -199,6 +248,16 @@ function ProductRow({
         <button type="button" onClick={() => onAskDelete(product)} aria-label={`${t("products.delete")}: ${product.name}`} title={t("products.delete")} className={`${iconButton} text-credit hover:border-credit hover:bg-credit-soft`}>
           <TrashIcon width={18} height={18} />
         </button>
+        <button
+          type="button"
+          onClick={() => setShowNames((open) => !open)}
+          aria-expanded={showNames}
+          aria-label={`${t("products.namesOther")}: ${product.name}`}
+          title={t("products.namesOther")}
+          className={`${iconButton} text-sm font-bold`}
+        >
+          {"\u0905"}
+        </button>
         {/* Small status next to the buttons, announced to screen readers */}
         <span className="ml-1 min-w-16 text-sm" role="status">
           {status === "saving" && <span className="text-muted">{t("common.saving")}</span>}
@@ -211,6 +270,35 @@ function ProductRow({
           {status === "invalid" && invalidKey && <span className="text-credit">{t(invalidKey)}</span>}
         </span>
       </div>
+      {showNames && (
+        <div className="grid gap-2 md:col-span-full md:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">{t("products.nameHi")}</span>
+            <input
+              key={`hi-${product.id}-${product.name_hi ?? ""}`}
+              defaultValue={product.name_hi ?? ""}
+              maxLength={80}
+              lang="hi"
+              onBlur={(event) => commit("name_hi", event.currentTarget)}
+              onKeyDown={onEnter("name_hi")}
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">{t("products.nameMr")}</span>
+            <input
+              key={`mr-${product.id}-${product.name_mr ?? ""}`}
+              defaultValue={product.name_mr ?? ""}
+              maxLength={80}
+              lang="mr"
+              onBlur={(event) => commit("name_mr", event.currentTarget)}
+              onKeyDown={onEnter("name_mr")}
+              className={field}
+            />
+          </label>
+          <p className="text-sm text-muted md:col-span-2">{t("products.namesHelp")}</p>
+        </div>
+      )}
     </li>
   );
 }
@@ -218,7 +306,16 @@ function ProductRow({
 // ======================================================================
 // The form that adds a product to one category
 // ======================================================================
-function AddProductForm({ category, onAdded, onFail }: { category: AdminCategory; onAdded: () => void; onFail: (error: unknown) => void }) {
+function AddProductForm({
+  category,
+  onAdded,
+  onFail,
+}: {
+  category: AdminCategory;
+  /** Called with the new product, so the page can offer to draw its picture. */
+  onAdded: (product: AdminProduct) => void;
+  onFail: (error: unknown) => void;
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -237,9 +334,9 @@ function AddProductForm({ category, onAdded, onFail }: { category: AdminCategory
     }
     setBusy(true);
     try {
-      await addProduct({ category_id: category.id, name, unit, price });
+      const created = await addProduct({ category_id: category.id, name, unit, price });
       form.reset();
-      onAdded();
+      onAdded(created);
       nameRef.current?.focus(); // ready for the next product
     } catch (error) {
       onFail(error);
@@ -301,6 +398,11 @@ export default function ProductsAdmin() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "product"; product: AdminProduct } | { kind: "category"; category: AdminCategory } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // A product that was just added: the page offers to draw its picture with AI
+  const [aiOffer, setAiOffer] = useState<AdminProduct | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  // The product or category whose photo box is open
+  const [photoTarget, setPhotoTarget] = useState<{ kind: "product"; item: AdminProduct } | { kind: "category"; item: AdminCategory } | null>(null);
 
   /** Shows an error above the list. `conflictKey` says what a 409 means in this situation. */
   const fail = useCallback(
@@ -336,7 +438,7 @@ export default function ProductsAdmin() {
     const name = String(values.get("name") ?? "").trim();
     if (!name) return fail(new ApiError("server", "name"));
     try {
-      await addCategory(name, String(values.get("emoji") ?? "").trim());
+      await addCategory(name, "");
       form.reset();
       setAddingCategory(false);
       changed();
@@ -351,7 +453,11 @@ export default function ProductsAdmin() {
     const name = String(values.get("name") ?? "").trim();
     if (!name) return fail(new ApiError("server", "name"));
     try {
-      await updateCategory(category.id, { name, emoji: String(values.get("emoji") ?? "").trim() });
+      await updateCategory(category.id, {
+        name,
+        name_hi: String(values.get("name_hi") ?? "").trim(),
+        name_mr: String(values.get("name_mr") ?? "").trim(),
+      });
       setEditingId(null);
       changed();
     } catch (problem) {
@@ -418,12 +524,40 @@ export default function ProductsAdmin() {
         </div>
       )}
 
+      {aiOffer && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-yellow-light px-4 py-3">
+          <p className="font-medium">{aiBusy ? t("photo.aiBusy") : t("products.aiOffer", { name: aiOffer.name })}</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={aiBusy}
+              onClick={async () => {
+                setAiBusy(true);
+                try {
+                  await generateAiPhoto("product", aiOffer.id);
+                  setAiOffer(null);
+                  changed();
+                } catch (problem) {
+                  setAiOffer(null);
+                  setFlash({ kind: "error", text: t(problem instanceof ApiError && problem.detail === "ai_no_quota" ? "photo.errAiNoQuota" : problem instanceof ApiError && problem.detail === "ai_rate_limited" ? "photo.errAiBusy" : "photo.errAiFailed") });
+                } finally {
+                  setAiBusy(false);
+                }
+              }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-4 font-semibold text-white hover:bg-action-dark disabled:opacity-60"
+            >
+              <SparklesIcon width={18} height={18} />
+              {t("photo.ai")}
+            </button>
+            <button type="button" disabled={aiBusy} onClick={() => setAiOffer(null)} className="min-h-11 rounded-lg border border-line-strong bg-surface px-4 font-medium hover:bg-canvas disabled:opacity-60">
+              {t("products.aiNotNow")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {addingCategory && (
-        <form onSubmit={submitCategory} className="mb-4 grid gap-2 rounded-md border border-line bg-surface p-3 sm:grid-cols-[100px_minmax(0,1fr)_auto] sm:items-end">
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium">{t("products.categoryIcon")}</span>
-            <input name="emoji" maxLength={8} placeholder="🥕" className={field} />
-          </label>
+        <form onSubmit={submitCategory} className="mb-4 grid gap-2 rounded-md border border-line bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <label className="block">
             <span className="mb-1 block text-sm font-medium">{t("products.categoryName")}</span>
             <input name="name" required autoFocus maxLength={40} className={field} />
@@ -479,14 +613,18 @@ export default function ProductsAdmin() {
           return (
             <section key={category.id} aria-labelledby={`category-${category.id}`} className="overflow-hidden rounded-md border border-line bg-surface">
               {editingId === category.id ? (
-                <form onSubmit={(event) => renameCategory(event, category)} className="grid gap-2 border-b border-line bg-subtle p-3 sm:grid-cols-[100px_minmax(0,1fr)_auto] sm:items-end">
-                  <label className="block">
-                    <span className="mb-1 block text-sm font-medium">{t("products.categoryIcon")}</span>
-                    <input name="emoji" defaultValue={category.emoji} maxLength={8} className={field} />
-                  </label>
+                <form onSubmit={(event) => renameCategory(event, category)} className="grid gap-2 border-b border-line bg-subtle p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   <label className="block">
                     <span className="mb-1 block text-sm font-medium">{t("products.categoryName")}</span>
                     <input name="name" required autoFocus defaultValue={category.name} maxLength={40} className={field} />
+                  </label>
+                  <label className="block sm:col-start-1">
+                    <span className="mb-1 block text-sm font-medium">{t("products.nameHi")}</span>
+                    <input name="name_hi" defaultValue={category.name_hi ?? ""} maxLength={80} lang="hi" className={field} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium">{t("products.nameMr")}</span>
+                    <input name="name_mr" defaultValue={category.name_mr ?? ""} maxLength={80} lang="mr" className={field} />
                   </label>
                   <div className="flex gap-2">
                     <button type="submit" className="min-h-11 flex-1 rounded-md bg-brand px-4 font-semibold text-white hover:bg-brand-dark">
@@ -499,10 +637,8 @@ export default function ProductsAdmin() {
                 </form>
               ) : (
                 <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-3 py-2">
-                  <h2 id={`category-${category.id}`} className="flex items-center gap-2 text-lg font-semibold">
-                    <span aria-hidden="true" className="text-2xl">
-                      {category.emoji}
-                    </span>
+                  <h2 id={`category-${category.id}`} className="flex items-center gap-3 text-lg font-semibold">
+                    <PhotoButton name={category.name} photo={category} onOpen={() => setPhotoTarget({ kind: "category", item: category })} size="size-14" />
                     {category.name}
                     <span className="text-base font-normal text-muted">({category.products.length})</span>
                   </h2>
@@ -556,16 +692,36 @@ export default function ProductsAdmin() {
                       onChanged={changed}
                       onFail={fail}
                       onAskDelete={(p) => setConfirm({ kind: "product", product: p })}
+                      onOpenPhoto={(p) => setPhotoTarget({ kind: "product", item: p })}
                     />
                   ))}
                 </ul>
               )}
 
-              <AddProductForm category={category} onAdded={changed} onFail={fail} />
+              <AddProductForm
+                category={category}
+                onAdded={(created) => {
+                  setAiOffer(created);
+                  changed();
+                }}
+                onFail={fail}
+              />
             </section>
           );
         })}
       </div>
+
+      {photoTarget && (
+        <PhotoDialog
+          key={`${photoTarget.kind}-${photoTarget.item.id}`}
+          kind={photoTarget.kind}
+          id={photoTarget.item.id}
+          name={photoTarget.item.name}
+          photo={photoTarget.item}
+          onClose={() => setPhotoTarget(null)}
+          onChanged={changed}
+        />
+      )}
 
       {confirm && (
         <ConfirmDialog

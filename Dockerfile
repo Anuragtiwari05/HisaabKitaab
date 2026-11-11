@@ -28,5 +28,7 @@ COPY app ./app
 # The backend serves frontend/out at "/" (see app/api.py)
 COPY --from=frontend /frontend/out ./frontend/out
 
-# Render tells us which port to use through the PORT variable
-CMD ["sh", "-c", "uvicorn app.api:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Render tells us which port to use through the PORT variable.
+# --proxy-headers: Render's proxy sends the real address and https in X-Forwarded-* headers,
+# and the app uses them (the login cookie is Secure on https, the rate limits see the real visitor).
+CMD ["sh", "-c", "uvicorn app.api:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

@@ -1,16 +1,19 @@
 "use client";
 
 // shop/CategoryNav.tsx
-// Job of this file: the category navigation of the shop, in two shapes.
-//   CategoryChips   phones and tablets: a row of chips that scrolls sideways and
-//                   stays stuck to the top of the screen while the products scroll.
-//   CategorySidebar wide screens: a sticky list on the left with every category,
-//                   its emoji and its item count.
-// The active category (the one on screen) is highlighted in both.
-// Clicking one scrolls smoothly to that section (the parent does the scrolling).
+// Job of this file: the category navigation while browsing, in two shapes.
+//   CategoryChips  phones and tablets: a row of chips with a small round photo that
+//                  scrolls sideways and sticks right under the search bar.
+//   CategoryRail   wide screens: a slim sticky rail on the left with a small round
+//                  photo and the name of every category.
+// The category on screen is highlighted in both. Clicking one scrolls
+// smoothly to that section (the parent does the scrolling).
 
 import { useEffect, useRef } from "react";
+import { useI18n } from "@/lib/i18n";
+import { localName } from "@/lib/names";
 import type { ShopCategory } from "@/lib/types";
+import ProductImage from "./ProductImage";
 
 interface NavProps {
   categories: ShopCategory[];
@@ -19,6 +22,7 @@ interface NavProps {
 }
 
 export function CategoryChips({ categories, activeId, onSelect }: NavProps) {
+  const { t, lang } = useI18n();
   const chipRow = useRef<HTMLUListElement>(null);
 
   // Keep the active chip visible: slide the row sideways when it changes
@@ -31,8 +35,9 @@ export function CategoryChips({ categories, activeId, onSelect }: NavProps) {
   }, [activeId]);
 
   return (
-    <nav aria-label="Categories" className="sticky top-0 z-30 border-b border-line bg-surface lg:hidden">
-      <ul ref={chipRow} className="flex gap-2 overflow-x-auto px-4 py-2">
+    // top-16 is the height of the sticky search bar above (h-16)
+    <nav aria-label={t("shop.categories")} className="sticky top-16 z-30 mt-4 border-b border-line bg-surface lg:hidden">
+      <ul ref={chipRow} className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-2">
         {categories.map((category) => {
           const active = category.id === activeId;
           return (
@@ -41,12 +46,12 @@ export function CategoryChips({ categories, activeId, onSelect }: NavProps) {
                 type="button"
                 onClick={() => onSelect(category.id)}
                 aria-current={active ? "true" : undefined}
-                className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 font-medium ${
-                  active ? "border-brand bg-brand text-white" : "border-line-strong bg-surface hover:border-brand hover:bg-brand-soft"
+                className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border py-1 pl-1 pr-4 font-medium ${
+                  active ? "border-primary-dark bg-primary text-on-primary" : "border-line-strong bg-surface hover:border-primary-dark hover:bg-yellow-light"
                 }`}
               >
-                <span aria-hidden="true">{category.emoji}</span>
-                {category.name}
+                <ProductImage imageId={category.image_id} src={category.static_image_url} name={localName(category, lang)} letterSize="text-sm" className="size-8 rounded-full" />
+                {localName(category, lang)}
               </button>
             </li>
           );
@@ -56,13 +61,14 @@ export function CategoryChips({ categories, activeId, onSelect }: NavProps) {
   );
 }
 
-export function CategorySidebar({ categories, activeId, onSelect }: NavProps) {
+export function CategoryRail({ categories, activeId, onSelect }: NavProps) {
+  const { t, lang } = useI18n();
   return (
     <nav
-      aria-label="Categories"
-      className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto rounded-md border border-line bg-surface p-2 lg:block"
+      aria-label={t("shop.categories")}
+      className="no-scrollbar sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto rounded-xl border border-line bg-surface p-2 lg:block"
     >
-      <ul className="space-y-1">
+      <ul className="space-y-0.5">
         {categories.map((category) => {
           const active = category.id === activeId;
           return (
@@ -71,15 +77,13 @@ export function CategorySidebar({ categories, activeId, onSelect }: NavProps) {
                 type="button"
                 onClick={() => onSelect(category.id)}
                 aria-current={active ? "true" : undefined}
-                className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left font-medium ${
-                  active ? "bg-brand text-white" : "hover:bg-brand-soft"
+                className={`flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[15px] font-medium ${
+                  active ? "bg-yellow-light text-ink ring-1 ring-primary-dark" : "hover:bg-canvas"
                 }`}
               >
-                <span aria-hidden="true" className="w-6 text-center text-lg">
-                  {category.emoji}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{category.name}</span>
-                <span className={`text-sm tabular-nums ${active ? "text-white/85" : "text-muted"}`}>{category.products.length}</span>
+                <ProductImage imageId={category.image_id} src={category.static_image_url} name={localName(category, lang)} letterSize="text-base" className="size-9 shrink-0 rounded-full" />
+                <span className="min-w-0 flex-1 leading-tight">{localName(category, lang)}</span>
+                <span className="text-xs tabular-nums text-muted">{category.products.length}</span>
               </button>
             </li>
           );

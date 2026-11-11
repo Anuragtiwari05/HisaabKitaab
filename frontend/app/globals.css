@@ -1,51 +1,81 @@
 /* globals.css
-   Job of this file: the look of the whole app in one place.
-   All colours are defined once below as "tokens", so changing a colour
-   only needs a change here. Tailwind turns them into classes such as
-   bg-brand, text-ink, border-line.
-   The style is a plain business ledger: white panels with thin borders,
-   small corners, tables for data, and no shadows or gradients. */
+   Job of this file: the look of the whole app in one place: the "Quick yellow" theme.
+   All colours are defined ONCE below as "tokens". Tailwind turns each token
+   into classes such as bg-primary, text-ink, border-line, so a colour is
+   changed here and nowhere else. The customer shop and the shopkeeper pages
+   use exactly the same tokens, so the app feels like one product.
+
+   The feeling: fast, bright, energetic quick commerce. A sunny yellow header,
+   solid green buttons, clean white cards on a cool light page.
+   Colour rules (every pair below was checked against WCAG AA, 4.5 to 1 for text):
+     - Text on yellow is ALWAYS the dark text colour. Never white on yellow.
+     - Text on green (action) is white.
+     - Secondary grey text is only used on white, the page or the light yellow, never on solid yellow. */
 
 @import "tailwindcss";
 
 @theme {
-  /* The accent: a deep green (money and WhatsApp feel) */
-  --color-brand: #0f6a47;
-  --color-brand-dark: #0a4f35;
-  --color-brand-soft: #e4f1ea;
+  /* ---------- Yellow: header, banners, highlights ---------- */
+  --color-primary: #f8cb46;          /* header background, banners, selected chips */
+  --color-on-primary: #1f1f1f;       /* text on the yellow (10.7 to 1) */
+  --color-primary-dark: #c99400;     /* outlines and labels next to yellow, never text on yellow */
+  --color-yellow-light: #fff6d6;     /* soft tiles, picture backgrounds, selected rows */
 
-  /* The side bar is a very dark green */
-  --color-sidebar: #13241c;
-  --color-sidebar-hover: #1e3629;
+  /* ---------- Green: ADD buttons, steppers, cart bar, checkout, main buttons ---------- */
+  --color-action: #0c831f;           /* white text on it is 4.9 to 1 */
+  --color-action-dark: #0a6b19;      /* hover (white text 6.7 to 1) */
 
-  /* Backgrounds, text and lines */
-  --color-canvas: #f1f2ee;
-  --color-surface: #ffffff;
-  --color-subtle: #f7f8f5;
-  --color-ink: #151915;
-  --color-muted: #566058;
-  --color-line: #dcdfd8;
-  --color-line-strong: #c3c8be;
+  /* ---------- Page, cards and lines ---------- */
+  --color-canvas: #f4f6fb;           /* page background */
+  --color-surface: #ffffff;          /* cards */
+  --color-line: #e8e8e8;             /* card borders and dividers */
+  --color-line-strong: #8f8f8f;      /* borders of inputs and buttons (3.2 to 1, clearly visible) */
 
-  /* Credit (udhaar) is red, payments are green. These are text-safe shades. */
-  --color-credit: #b3261e;
-  --color-credit-soft: #fbeceb;
-  --color-payment: #136c3f;
-  --color-payment-soft: #e5f3ea;
+  /* ---------- Text ---------- */
+  --color-ink: #1f1f1f;              /* main text */
+  --color-muted: #666666;            /* secondary text (5.3 to 1 on the page) */
 
-  --color-warn: #82540a;
+  /* ---------- Money meaning, the same everywhere ---------- */
+  --color-credit: #d93025;           /* udhaar given, amount due */
+  --color-credit-soft: #fff7f6;
+  --color-payment: #0c831f;          /* payment received */
+  --color-payment-soft: #f1faf2;
+  --color-orders: #f2b705;           /* orders (bar graph) */
+  --color-orders-outline: #c99400;   /* outline of the yellow bars, so they stay readable on white */
+
+  /* ---------- Soft notices ---------- */
+  --color-warn: #8a5a00;
   --color-warn-soft: #fdf1d8;
   --color-info: #1d5a9e;
   --color-info-soft: #e6eff9;
 
-  /* Chart colours (checked for colour-blind safety, see the README) */
-  --color-chart-credit: #e34948;
-  --color-chart-payment: #008300;
-  --color-chart-line: #2a78d6;
-  --color-chart-grid: #e6e8e2;
+  /* ---------- Names the older pages use (they point at the tokens above) ---------- */
+  --color-brand: var(--color-action);
+  --color-brand-dark: var(--color-action-dark);
+  --color-brand-soft: var(--color-yellow-light);
+  --color-leaf: var(--color-action);         /* ADD border and stepper */
+  --color-leaf-ink: #ffffff;                 /* text on the stepper */
+  --color-leaf-light: var(--color-yellow-light);
+  --color-subtle: var(--color-yellow-light);
+  --color-sidebar: #1f1f1f;                  /* the admin side bar is charcoal with a yellow active item */
+  --color-sidebar-hover: #333333;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Nirmala UI",
-    "Noto Sans Devanagari", Arial, sans-serif;
+  /* ---------- Charts ---------- */
+  --color-chart-credit: var(--color-credit);
+  --color-chart-payment: var(--color-payment);
+  --color-chart-line: var(--color-action);
+  --color-chart-orders: var(--color-orders);
+  --color-chart-orders-outline: var(--color-orders-outline);
+  --color-chart-grid: var(--color-line);
+
+  /* ---------- Shape: friendlier, rounder corners ---------- */
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+
+  /* Inter and Noto Sans Devanagari are loaded in layout.tsx (Devanagari is for Hindi and Marathi) */
+  --font-sans: var(--font-inter), var(--font-devanagari), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Noto Sans", "Nirmala UI", Arial, sans-serif;
 }
 
 html {
@@ -58,14 +88,30 @@ body {
   font-family: var(--font-sans);
   /* Never smaller than 16px for normal text, so it is easy to read */
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
-/* A clear green outline for keyboard users on every clickable thing */
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+/* A clear green outline for keyboard users on every clickable thing (green shows on white and on yellow) */
 :focus-visible {
-  outline: 3px solid var(--color-brand);
+  outline: 3px solid var(--color-action);
   outline-offset: 2px;
+}
+
+/* Buttons and links feel alive: a soft press effect */
+button:not(:disabled),
+a[role="button"] {
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s, box-shadow 0.15s;
+}
+button:not(:disabled):active {
+  transform: scale(0.97);
 }
 
 /* Table headers: small capital labels, like a printed ledger */
@@ -77,7 +123,7 @@ body {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-muted);
-  background: var(--color-subtle);
+  background: var(--color-leaf-light);
   border-bottom: 1px solid var(--color-line);
   white-space: nowrap;
 }
@@ -105,12 +151,47 @@ body {
   to { transform: translateY(0); opacity: 1; }
 }
 
+/* The cart panel: slides up on phones, slides in from the right on wide screens */
+.cart-panel {
+  animation: hk-slide-up 0.2s ease-out;
+}
+@media (min-width: 1024px) {
+  .cart-panel {
+    animation: hk-slide-in 0.2s ease-out;
+  }
+}
+
+/* The shimmer on loading placeholders */
+@keyframes hk-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--color-leaf-light) 25%, var(--color-canvas) 50%, var(--color-leaf-light) 75%);
+  background-size: 200% 100%;
+  animation: hk-shimmer 1.4s linear infinite;
+}
+
+/* The rotating offer banners on phones */
+.banner-track {
+  display: flex;
+  transition: transform 0.45s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Hide the scroll bar of the sideways category row (it still scrolls) */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Printing a bill: one clean A4 page. The side bar, top bar, tab bar and the

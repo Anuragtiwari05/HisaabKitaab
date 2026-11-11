@@ -9,6 +9,7 @@
 
 import json
 import logging
+import mimetypes
 import os
 from contextlib import asynccontextmanager
 from datetime import date
@@ -26,20 +27,27 @@ from starlette.types import Scope
 from app import auth
 from app import database as db
 from app import service
+from app.bill_links import bill_link, make_bill_token, read_bill_token
 from app.billing import build_bill
 from app.config import BASE_DIR, OVERDUE_DAYS, SHOP_ADDRESS, SHOP_NAME, SHOP_PHONE
 from app.formatting import days_since, now_ist
-from app.i18n import DEFAULT_LANGUAGE
+from app.i18n import DEFAULT_LANGUAGE, clean_language
+from app.images import MAX_UPLOAD_BYTES
 from app.llm import is_rate_limit_error
 from app.shop_api import admin_shop_router, public_shop_router
 from app.speech import MAX_AUDIO_BYTES, AudioRejected, SpeechError, Transcript, transcribe, validate_audio
-from app.stats import build_daily_series, summarize_customer
-from app.whatsapp import normalize_phone
+from app.messages import bill_message
+from app.stats import build_daily_series, orders_per_day, summarize_customer, summarize_orders
+from app.whatsapp import build_wa_link, normalize_phone
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 FRONTEND_DIR = BASE_DIR / "frontend" / "out"
+
+# Some servers (the slim Docker image) do not know that .webp is an image, and would send the
+# picture files as "application/octet-stream". Say it here, so every host answers image/webp.
+mimetypes.add_type("image/webp", ".webp")
 
 # Keep uploaded voice notes in memory. By default uploads over 1 MB are written
 # to a temporary file on disk, and voice notes must never touch the disk.
@@ -136,6 +144,24 @@ def _raise_friendly(error: Exception, log_text: str, message: str) -> NoReturn:
     raise HTTPException(status_code=500, detail=message)
 
 
+def _shop() -> dict:
+    """The shop details printed at the top of every bill."""
+    return {"name": SHOP_NAME, "address": SHOP_ADDRESS, "phone": SHOP_PHONE}
+
+
+def _public_base(request: Request) -> str:
+    """
+    The address of this website as the browser sees it, for example https://shop.example.com.
+    The shopkeeper's browser tells us in the Origin header; otherwise we use the request itself
+    (behind Render's proxy the real scheme is in X-Forwarded-Proto).
+    """
+    origin = request.headers.get("origin")
+    if origin and origin.startswith(("http://", "https://")):
+        return origin
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return f"{scheme}://{request.headers.get('host') or request.url.netloc}"
+
+
 def _with_overdue_days(customer: dict) -> dict:
     """Adds 'days_overdue' (days without payment) to a customer row."""
     return {**customer, "days_overdue": days_since(customer["last_payment"] or customer["first_credit"])}
@@ -198,11 +224,16 @@ async def reject_huge_voice_uploads(request: Request, call_next):  # type: ignor
     Refuses a voice upload before reading it: first if nobody is logged in
     (the body would otherwise be read before the login check), then if it is far too big.
     """
-    if request.url.path == "/api/voice":
+    path = request.url.path
+    is_voice = path == "/api/voice"
+    # Photo uploads: /api/admin/products/12/image and /api/admin/categories/3/image
+    is_photo = request.method == "POST" and path.startswith("/api/admin/") and path.endswith("/image")
+    if is_voice or is_photo:
         if not auth.token_is_valid(request.cookies.get(auth.COOKIE_NAME)):
             return JSONResponse(status_code=401, content={"detail": "Please log in."})
         declared = int(request.headers.get("content-length") or 0)
-        if declared > MAX_AUDIO_BYTES + 64 * 1024:
+        limit = MAX_AUDIO_BYTES if is_voice else MAX_UPLOAD_BYTES
+        if declared > limit + 64 * 1024:
             return JSONResponse(status_code=413, content={"detail": "too_large"})
     return await call_next(request)
 
@@ -293,19 +324,55 @@ def customer_detail(name: str) -> dict:
 
 
 @admin.get("/api/customers/{customer_id}/bill")
-def customer_bill(customer_id: int, start: date | None = None, end: date | None = None) -> dict:
+def customer_bill(
+    customer_id: int,
+    request: Request,
+    start: date | None = None,
+    end: date | None = None,
+    language: str = DEFAULT_LANGUAGE,
+) -> dict:
     """
     A customer's bill: shop and customer details, bill number, the date range,
     the balance owed before the range, one purchase row per day, the payments,
     and the summary totals. Without dates it covers the full history.
+    It also holds "share": the public read only link of this bill, the ready-made
+    WhatsApp text (in `language`) and the wa.me link to the customer (None if the
+    customer has no valid phone number).
     """
     if start and end and start > end:
         raise HTTPException(status_code=422, detail="The start date must not be after the end date.")
     data = db.get_bill_data(customer_id, start, end)  # one database connection for the whole bill
     if data is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
-    shop = {"name": SHOP_NAME, "address": SHOP_ADDRESS, "phone": SHOP_PHONE}
-    return build_bill(shop, data["customer"], data["transactions"], data["previous_balance"], start, end, now_ist().date())
+    today = now_ist().date()
+    bill = build_bill(_shop(), data["customer"], data["transactions"], data["previous_balance"], start, end, today)
+
+    # The public link shows exactly this bill: this customer and these dates
+    token = make_bill_token(customer_id, start, end or today, today)
+    link = bill_link(_public_base(request), token)
+    text = bill_message(bill, link, clean_language(language))
+    phone = normalize_phone(data["customer"]["phone"])
+    bill["share"] = {"url": link, "text": text, "whatsapp_url": build_wa_link(phone, text) if phone else None}
+    return bill
+
+
+@app.get("/api/public/bill")
+def public_bill(token: str) -> dict:
+    """
+    The read only bill behind the "View full bill" link. Open to everyone who has the
+    link, because the link itself is the key: a signed token for ONE customer and
+    ONE date range, valid for 30 days. It can show nothing else.
+    """
+    claims = read_bill_token(token)
+    if claims is None:
+        raise HTTPException(status_code=404, detail="This bill link is not valid or has expired.")
+    data = db.get_bill_data(claims["customer_id"], claims["start"], claims["end"])
+    if data is None:
+        raise HTTPException(status_code=404, detail="This bill link is not valid or has expired.")
+    return build_bill(
+        _shop(), data["customer"], data["transactions"], data["previous_balance"],
+        claims["start"], claims["end"], claims["bill_date"],
+    )
 
 
 @admin.get("/api/stats/daily")
@@ -314,6 +381,19 @@ def daily_stats(days: int = 14) -> dict:
     days = max(7, min(days, 90))
     series = build_daily_series(db.get_daily_totals(), days, now_ist().date())
     return {"days": days, "series": series}
+
+
+@admin.get("/api/admin/stats/orders")
+def orders_stats(days: int = 14) -> dict:
+    """
+    Orders per day (how many and their value, by Indian date, cancelled ones left out)
+    for the last days, plus the stat cards: orders in the range, total value, average
+    value and how many new orders are waiting.
+    """
+    days = max(7, min(days, 90))
+    series = orders_per_day(db.get_recent_order_totals(120), days, now_ist().date())
+    new_orders = db.count_orders_by_status().get("new", 0)
+    return {"days": days, "series": series, "summary": summarize_orders(series, new_orders)}
 
 
 @admin.get("/api/dues/top")

@@ -1,7 +1,7 @@
 ﻿# database.py
 # Job of this file: the shop's digital notebook, stored on Neon PostgreSQL.
 # Creates the tables (the 3 udhaar tables, plus the 4 online shop tables:
-# categories, products, orders and order_items) and has one small function
+# categories, products, orders, order_items and product_images) and has one small function
 # for every read or write the app needs. No AI here, just Python and SQL.
 
 from contextlib import contextmanager
@@ -163,6 +163,37 @@ TABLE_STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS order_items_order_idx ON order_items (order_id)",
+    # ----- Product and category photos (added later) -----
+    # The photo itself is stored here as WebP bytes, so it survives a deploy
+    # (the disk of the host is wiped on every restart, the database is not).
+    """
+    CREATE TABLE IF NOT EXISTS product_images (
+        id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        data          BYTEA NOT NULL,                       -- the WebP image
+        content_type  TEXT NOT NULL DEFAULT 'image/webp',
+        width         INTEGER NOT NULL,
+        height        INTEGER NOT NULL,
+        source        TEXT NOT NULL CHECK (source IN ('pexels', 'upload')),
+        photographer  TEXT,                                 -- the credit for Pexels photos
+        source_url    TEXT,                                 -- the Pexels page of the photo
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+    """,
+    # Each product and category may point to one photo. If the photo row is
+    # deleted, the link just becomes empty.
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS image_id INTEGER REFERENCES product_images(id) ON DELETE SET NULL",
+    "ALTER TABLE categories ADD COLUMN IF NOT EXISTS image_id INTEGER REFERENCES product_images(id) ON DELETE SET NULL",
+    # ----- AI pictures and Hindi / Marathi names (added later, only new columns) -----
+    # The prompt that made an AI picture, so the picture can be made again
+    "ALTER TABLE product_images ADD COLUMN IF NOT EXISTS prompt TEXT",
+    # A third kind of picture: 'ai'. The old rule (pexels or upload) is replaced by one that also allows 'ai'.
+    "ALTER TABLE product_images DROP CONSTRAINT IF EXISTS product_images_source_check",
+    "ALTER TABLE product_images ADD CONSTRAINT product_images_source_check CHECK (source IN ('pexels', 'upload', 'ai'))",
+    # Optional names in other languages. Empty means: show the English name.
+    "ALTER TABLE categories ADD COLUMN IF NOT EXISTS name_hi TEXT",
+    "ALTER TABLE categories ADD COLUMN IF NOT EXISTS name_mr TEXT",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS name_hi TEXT",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS name_mr TEXT",
 ]
 
 
@@ -463,13 +494,25 @@ def add_category(name, emoji=""):
         ).fetchone()
 
 
-def update_category(category_id, name=None, emoji=None):
-    """Renames a category and/or changes its emoji. Returns the category, or None if not found."""
+def update_category(category_id, changes):
+    """
+    Changes some fields of a category. `changes` may hold name, emoji, name_hi and
+    name_mr (an empty name_hi or name_mr is stored as no translation).
+    Returns the category, or None if it does not exist.
+    """
+    allowed = ("name", "emoji", "name_hi", "name_mr")
+    fields = {key: value for key, value in changes.items() if key in allowed}
+    if not fields:
+        with get_connection() as conn:
+            return conn.execute(
+                "SELECT id, name, name_hi, name_mr, emoji, sort_order FROM categories WHERE id = %s", (category_id,)
+            ).fetchone()
+    # The column names come from the fixed list above, the values use %s
+    assignments = ", ".join(f"{column} = %s" for column in fields)
     with get_connection() as conn:
         return conn.execute(
-            "UPDATE categories SET name = COALESCE(%s, name), emoji = COALESCE(%s, emoji) "
-            "WHERE id = %s RETURNING id, name, emoji, sort_order",
-            (name.strip() if name is not None else None, emoji.strip() if emoji is not None else None, category_id),
+            f"UPDATE categories SET {assignments} WHERE id = %s RETURNING id, name, name_hi, name_mr, emoji, sort_order",
+            (*fields.values(), category_id),
         ).fetchone()
 
 
@@ -483,7 +526,8 @@ def delete_category(category_id):
             return "not_found"
         if conn.execute("SELECT 1 FROM products WHERE category_id = %s LIMIT 1", (category_id,)).fetchone():
             return "has_products"
-        conn.execute("DELETE FROM categories WHERE id = %s", (category_id,))
+        row = conn.execute("DELETE FROM categories WHERE id = %s RETURNING image_id", (category_id,)).fetchone()
+        _drop_image_if_unused(conn, row["image_id"])
     return "deleted"
 
 
@@ -525,12 +569,18 @@ def get_catalogue():
     are included too; the caller decides whether to show them.
     """
     with get_connection() as conn:
+        # The photo credit (source, photographer, url) comes from product_images; the image bytes do not
         categories = conn.execute(
-            "SELECT id, name, emoji, sort_order FROM categories ORDER BY sort_order, id"
+            "SELECT c.id, c.name, c.name_hi, c.name_mr, c.emoji, c.sort_order, c.image_id, "
+            "       i.source AS image_source, i.photographer AS image_photographer, i.source_url AS image_url "
+            "FROM categories c LEFT JOIN product_images i ON i.id = c.image_id "
+            "ORDER BY c.sort_order, c.id"
         ).fetchall()
         products = conn.execute(
-            "SELECT id, category_id, name, price, unit, is_available, sort_order "
-            "FROM products ORDER BY sort_order, id"
+            "SELECT p.id, p.category_id, p.name, p.name_hi, p.name_mr, p.price, p.unit, p.is_available, p.sort_order, p.image_id, "
+            "       i.source AS image_source, i.photographer AS image_photographer, i.source_url AS image_url "
+            "FROM products p LEFT JOIN product_images i ON i.id = p.image_id "
+            "ORDER BY p.sort_order, p.id"
         ).fetchall()
     by_category = {category["id"]: [] for category in categories}
     for product in products:
@@ -546,7 +596,7 @@ def list_all_products():
     """
     with get_connection() as conn:
         return conn.execute(
-            "SELECT p.id, p.category_id, c.name AS category_name, p.name, p.price, p.unit, p.is_available "
+            "SELECT p.id, p.category_id, c.name AS category_name, p.name, p.name_hi, p.name_mr, p.price, p.unit, p.is_available "
             "FROM products p JOIN categories c ON c.id = p.category_id "
             "ORDER BY c.sort_order, c.id, p.sort_order, p.id"
         ).fetchall()
@@ -579,13 +629,13 @@ def add_product(category_id, name, price, unit):
             "INSERT INTO products (category_id, name, price, unit, sort_order) "
             "VALUES (%s, %s, %s, %s, "
             "  (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM products WHERE category_id = %s)) "
-            "RETURNING id, category_id, name, price, unit, is_available",
+            "RETURNING id, category_id, name, name_hi, name_mr, price, unit, is_available",
             (category_id, name.strip(), int(price), unit.strip(), category_id),
         ).fetchone()
 
 
 # The only columns the shopkeeper may change on a product
-_PRODUCT_COLUMNS = ("name", "price", "unit", "is_available", "category_id")
+_PRODUCT_COLUMNS = ("name", "name_hi", "name_mr", "price", "unit", "is_available", "category_id")
 
 
 def update_product(product_id, changes):
@@ -602,7 +652,7 @@ def update_product(product_id, changes):
     with get_connection() as conn:
         return conn.execute(
             f"UPDATE products SET {assignments} WHERE id = %s "
-            "RETURNING id, category_id, name, price, unit, is_available",
+            "RETURNING id, category_id, name, name_hi, name_mr, price, unit, is_available",
             (*fields.values(), product_id),
         ).fetchone()
 
@@ -610,7 +660,9 @@ def update_product(product_id, changes):
 def delete_product(product_id):
     """Deletes a product. Old orders keep their own copy of its name and price. Returns True if it existed."""
     with get_connection() as conn:
-        row = conn.execute("DELETE FROM products WHERE id = %s RETURNING id", (product_id,)).fetchone()
+        row = conn.execute("DELETE FROM products WHERE id = %s RETURNING id, image_id", (product_id,)).fetchone()
+        if row is not None:
+            _drop_image_if_unused(conn, row["image_id"])  # its photo goes too, if nothing else uses it
     return row is not None
 
 
@@ -621,6 +673,131 @@ def move_product(product_id, direction):
         if row is None:
             return False
         return _move_in_order(conn, "products", "WHERE category_id = %s", (row["category_id"],), product_id, direction)
+
+
+# ======================================================================
+# Online shop: photos
+# ======================================================================
+# The two kinds of things that can have a photo, and their table names.
+# These names are fixed text in this file, never typed by a user.
+_IMAGE_TABLES = {"product": "products", "category": "categories"}
+
+
+def save_image(conn, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None):
+    """Saves one photo row on an open connection and returns its id. `prompt` is kept for AI pictures."""
+    row = conn.execute(
+        "INSERT INTO product_images (data, content_type, width, height, source, photographer, source_url, prompt) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        (data, content_type, width, height, source, photographer, source_url, prompt),
+    ).fetchone()
+    return row["id"]
+
+
+def _drop_image_if_unused(conn, image_id):
+    """Deletes a photo row that no product and no category uses any more (keeps the table tidy)."""
+    if image_id is None:
+        return
+    conn.execute(
+        "DELETE FROM product_images WHERE id = %s "
+        "AND NOT EXISTS (SELECT 1 FROM products WHERE image_id = %s) "
+        "AND NOT EXISTS (SELECT 1 FROM categories WHERE image_id = %s)",
+        (image_id, image_id, image_id),
+    )
+
+
+def attach_image(
+    kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None
+):
+    """
+    Gives a product or category a new photo (kind is "product" or "category"),
+    replacing the old one. Everything happens in ONE go. Returns the new image
+    id, or None if the product or category does not exist.
+    """
+    table = _IMAGE_TABLES[kind]
+    with get_connection() as conn:
+        old = conn.execute(f"SELECT image_id FROM {table} WHERE id = %s FOR UPDATE", (item_id,)).fetchone()
+        if old is None:
+            return None
+        image_id = save_image(conn, data, content_type, width, height, source, photographer, source_url, prompt)
+        conn.execute(f"UPDATE {table} SET image_id = %s WHERE id = %s", (image_id, item_id))
+        _drop_image_if_unused(conn, old["image_id"])
+    return image_id
+
+
+def remove_image(kind, item_id):
+    """Removes the photo of a product or category. Returns False if the product or category does not exist."""
+    table = _IMAGE_TABLES[kind]
+    with get_connection() as conn:
+        old = conn.execute(f"SELECT image_id FROM {table} WHERE id = %s FOR UPDATE", (item_id,)).fetchone()
+        if old is None:
+            return False
+        conn.execute(f"UPDATE {table} SET image_id = NULL WHERE id = %s", (item_id,))
+        _drop_image_if_unused(conn, old["image_id"])
+    return True
+
+
+def get_image(image_id):
+    """One photo (data, content_type, created_at) for the public image route, or None."""
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT data, content_type, created_at FROM product_images WHERE id = %s", (image_id,)
+        ).fetchone()
+
+
+def list_items_for_images(kind, only_missing=True, item_id=None):
+    """
+    The products or categories the photo fetch script should work on:
+    id, name and (for products) the category name. `only_missing` keeps only the
+    ones without a photo; `item_id` picks one item (even if it already has a photo).
+    """
+    with get_connection() as conn:
+        if kind == "product":
+            return conn.execute(
+                "SELECT p.id, p.name, c.name AS category_name FROM products p "
+                "JOIN categories c ON c.id = p.category_id "
+                "WHERE (%s::int IS NULL OR p.id = %s) AND (%s::int IS NOT NULL OR NOT %s OR p.image_id IS NULL) "
+                "ORDER BY c.sort_order, p.sort_order, p.id",
+                (item_id, item_id, item_id, only_missing),
+            ).fetchall()
+        return conn.execute(
+            "SELECT c.id, c.name, NULL AS category_name FROM categories c "
+            "WHERE (%s::int IS NULL OR c.id = %s) AND (%s::int IS NOT NULL OR NOT %s OR c.image_id IS NULL) "
+            "ORDER BY c.sort_order, c.id",
+            (item_id, item_id, item_id, only_missing),
+        ).fetchall()
+
+
+# ======================================================================
+# Online shop: names in Hindi and Marathi
+# ======================================================================
+def list_items_to_translate(kind, only_missing=True):
+    """
+    Products or categories for the translation script: id, name, name_hi and name_mr.
+    `only_missing` keeps only those that lack a Hindi or a Marathi name.
+    """
+    table = _IMAGE_TABLES[kind]
+    with get_connection() as conn:
+        return conn.execute(
+            f"SELECT id, name, name_hi, name_mr FROM {table} "
+            "WHERE NOT %s OR name_hi IS NULL OR name_mr IS NULL ORDER BY id",
+            (only_missing,),
+        ).fetchall()
+
+
+def set_translations(kind, item_id, name_hi, name_mr, overwrite=False):
+    """
+    Saves the Hindi and Marathi names of a product or category. A name that is
+    already saved is kept, unless `overwrite` is True (the shopkeeper's own edits are never lost).
+    """
+    table = _IMAGE_TABLES[kind]
+    with get_connection() as conn:
+        if overwrite:
+            conn.execute(f"UPDATE {table} SET name_hi = %s, name_mr = %s WHERE id = %s", (name_hi, name_mr, item_id))
+        else:
+            conn.execute(
+                f"UPDATE {table} SET name_hi = COALESCE(name_hi, %s), name_mr = COALESCE(name_mr, %s) WHERE id = %s",
+                (name_hi, name_mr, item_id),
+            )
 
 
 # ======================================================================
@@ -788,6 +965,21 @@ def count_orders_by_status():
     with get_connection() as conn:
         rows = conn.execute("SELECT status, COUNT(*)::int AS count FROM orders GROUP BY status").fetchall()
     return {row["status"]: row["count"] for row in rows}
+
+
+def get_recent_order_totals(days=120):
+    """
+    The time and total of every order from the last `days` days, cancelled orders
+    left out. stats.orders_per_day turns them into one row per Indian day for
+    the dashboard orders graph.
+    """
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT created_at, total FROM orders "
+            "WHERE status <> 'cancelled' AND created_at > NOW() - make_interval(days => %s::int) "
+            "ORDER BY created_at",
+            (days,),
+        ).fetchall()
 
 
 def count_recent_orders_by_phone(phone, hours=1):

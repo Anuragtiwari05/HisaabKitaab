@@ -1,0 +1,16 @@
+Sources of the category pictures in frontend/public/images/categories/
+(links supplied by the shop owner; each picture was resized to at most 600 x 600 and saved as WebP)
+
+rice.webp  <-  https://media.istockphoto.com/id/519309790/photo/pile-of-raw-basmati-rice-with-a-spoon.jpg?s=612x612&w=0&k=20&c=A9A87HykypkOo5qLMQm6bZjBQn83NE1NHMppw8-6Tnc=
+dal.webp  <-  https://www.abbott.in/corpnewsroom/nutrition-health-and-wellness/history-of-dal-in-india/_jcr_content/root/rarticle_container/image.coreimg.85.1024.jpeg/1607661219063/indianbeanspulseslentils-655511.jpeg
+chips-and-namkeen.webp  <-  https://m.media-amazon.com/images/I/71gKmrEYnoL.jpg
+atta-and-flour.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSSNVdKMf4LY3smp-95kzxWUvLV6hTeQQ-PRMIGuKzJr8O4S50cMRwNsY4&s=10
+oil-and-ghee.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS8jmZp3bck9EfWOX4YJwCE6wtHsnLxzf9Sn2d5ZUxKCVlMILFfxUNeZLI&s=10
+sugar-and-salt.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQkxoXrJGbqdnSQ1O41N4UWtKTkbZIj8o8O_ftRchvAEFiFSkItX-RwxMk&s=10
+spices.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTBxFP2Dr6ZeAtp5D1MAy8Up1eeibl7jDwTJaJdhk_b0M5CqDOW1CT82jw&s=10
+tea-and-noodles.webp  <-  https://media.istockphoto.com/id/1482828620/photo/clay-tea-cup-being-hold-in-the-hand.jpg?s=612x612&w=0&k=20&c=zULj4iZBUdV4TjzeYQLBr3QGD_1lPRuGtnD1i57p-A8=
+biscuits.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRbkivJlfN4aivyWMmiUANTMCPkg3aGynN334C41RUJR1uRh5YN1i8Nz9k&s=10
+dairy.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ1UW-2lD9uFa2Bk6udI93IEV7oG-pYGzpHSkl8bkGjYg&s=10
+cold-drinks.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRtfI472a_AMuNOVfgx9d05gbXLC4KktqaFCt4g5rnhAA&s=10
+vegetables.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT0GcYzBG0U1_5m5vughHE8hihARCawuhfG64R0nAoV4A&s=10
+soaps-and-cleaning.webp  <-  https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRdzffJ7ov9llbF8JlJ2xQ64f7WtJ7PPmr8wVPADG6l4A&s=10

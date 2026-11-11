@@ -2,82 +2,89 @@
 
 // shop/ProductList.tsx
 // Job of this file: the products of the shop, one section for each category.
-// Every product card shows a coloured tile (the category emoji, or the first
-// letter), the name, the unit, the price and an Add button that turns into
-// minus / quantity / plus once the item is in the cart. Products that are out
-// of stock are greyed out and cannot be added.
+// Every product card has: a square picture on top (a letter tile if the picture is missing or
+// fails to load), the name in the chosen language (at most 2 lines), the unit in grey, the price
+// in bold and a white ADD button with a green border that turns into a solid green stepper once
+// the item is in the cart. Products that are out of stock are greyed out and cannot be added.
+// The grid has 2 cards per row on small phones, 3 on larger phones and tablets,
+// 4 on computers and 5 on wide computers.
 
 import { cart, type CartLine } from "@/lib/cart";
 import { formatRupees } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+import { localName } from "@/lib/names";
 import type { ShopCategory, ShopProduct } from "@/lib/types";
+import ProductImage from "./ProductImage";
 import { AddButton, Stepper } from "./Quantity";
 
-// Soft tile colours that rotate by category (all from the app theme)
-const TILE_COLORS = ["bg-brand-soft", "bg-warn-soft", "bg-info-soft", "bg-credit-soft", "bg-payment-soft", "bg-subtle"];
+const GRID = "grid grid-cols-2 gap-3 min-[400px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
 
-/** The square picture of a product: no photos, so the category emoji or the first letter. */
-export function ProductTile({ category, product, colorIndex }: { category: ShopCategory; product: ShopProduct; colorIndex: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex size-14 shrink-0 items-center justify-center rounded-md text-3xl ${TILE_COLORS[colorIndex % TILE_COLORS.length]} ${
-        product.is_available ? "" : "grayscale"
-      }`}
-    >
-      {category.emoji || <span className="text-2xl font-bold text-brand">{product.name.charAt(0).toUpperCase()}</span>}
-    </span>
-  );
-}
-
-function ProductCard({
-  category,
-  product,
-  quantity,
-  colorIndex,
-}: {
-  category: ShopCategory;
-  product: ShopProduct;
-  quantity: number;
-  colorIndex: number;
-}) {
+function ProductCard({ product, quantity }: { product: ShopProduct; quantity: number }) {
+  const { t, lang } = useI18n();
+  const name = localName(product, lang);
   const out = !product.is_available;
   return (
     <li
-      className={`flex items-center gap-3 rounded-md border p-3 ${out ? "border-line bg-subtle" : "border-line bg-surface"}`}
-      aria-label={out ? `${product.name}, out of stock` : undefined}
+      className={`flex flex-col rounded-xl border bg-surface p-2.5 transition-shadow ${
+        out ? "border-line" : "border-line hover:border-primary-dark hover:shadow-md"
+      }`}
+      aria-label={out ? t("shop.outOfStockAria", { name }) : undefined}
     >
-      <ProductTile category={category} product={product} colorIndex={colorIndex} />
-      <div className={`min-w-0 flex-1 ${out ? "text-muted" : ""}`}>
-        <p className="font-semibold leading-snug">{product.name}</p>
-        <p className="text-muted">{product.unit}</p>
-        <p className="mt-0.5 font-semibold tabular-nums">{formatRupees(product.price)}</p>
+      <ProductImage imageId={product.image_id} src={product.static_image_url} name={name} grey={out} className="w-full rounded-lg" letterSize="text-5xl" />
+      <div className={`mt-2 flex flex-1 flex-col ${out ? "text-muted" : ""}`}>
+        <p className="line-clamp-2 min-h-[2.75rem] font-semibold leading-snug">{name}</p>
+        <p className="text-sm text-muted">{product.unit}</p>
+        <p className="mb-2 mt-1 text-lg font-bold tabular-nums">{formatRupees(product.price)}</p>
       </div>
       {out ? (
-        <span className="rounded-md border border-line-strong px-2.5 py-1.5 text-center text-sm font-semibold text-muted">Out of stock</span>
+        <span className="flex min-h-11 items-center justify-center rounded-lg bg-canvas px-2 text-center text-sm font-semibold text-muted">
+          {t("shop.outOfStock")}
+        </span>
       ) : quantity === 0 ? (
-        <AddButton name={product.name} onAdd={() => cart.add(product.id, product.name)} />
+        <AddButton name={name} onAdd={() => cart.add(product.id, product.name)} />
       ) : (
-        <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
+        <Stepper name={name} quantity={quantity} fullWidth onChange={(next) => cart.setQuantity(product.id, next)} />
       )}
     </li>
   );
 }
 
+/** Grey placeholder cards with the same shape as a product card, shown while the shop loads. */
+export function ProductSkeletons({ count = 10 }: { count?: number }) {
+  const { t } = useI18n();
+  return (
+    <div role="status" aria-label={t("shop.loading")} className="space-y-6">
+      <div className="shimmer h-7 w-40 rounded-lg" />
+      <div className={GRID}>
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="rounded-xl border border-line bg-surface p-2.5" aria-hidden="true">
+            <div className="shimmer aspect-square w-full rounded-lg" />
+            <div className="shimmer mt-3 h-4 w-4/5 rounded" />
+            <div className="shimmer mt-2 h-3 w-1/3 rounded" />
+            <div className="shimmer mt-3 h-5 w-1/2 rounded" />
+            <div className="shimmer mt-3 h-11 w-full rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function ProductList({ categories, lines }: { categories: ShopCategory[]; lines: CartLine[] }) {
+  const { lang } = useI18n();
   const quantityOf = (id: number) => lines.find((line) => line.id === id)?.qty ?? 0;
   return (
     <div className="space-y-8">
-      {categories.map((category, index) => (
-        // scroll-mt leaves room for the sticky category row on phones
-        <section key={category.id} id={`cat-${category.id}`} aria-labelledby={`cat-title-${category.id}`} className="scroll-mt-16 lg:scroll-mt-4">
-          <h2 id={`cat-title-${category.id}`} className="mb-3 flex items-center gap-2 text-xl font-semibold">
-            <span aria-hidden="true">{category.emoji}</span>
-            {category.name}
+      {categories.map((category) => (
+        // scroll-mt leaves room for the sticky search bar and category row on phones
+        <section key={category.id} id={`cat-${category.id}`} aria-labelledby={`cat-title-${category.id}`} className="scroll-mt-36 lg:scroll-mt-4">
+          <h2 id={`cat-title-${category.id}`} className="mb-3 flex items-baseline gap-2 text-xl font-bold">
+            {localName(category, lang)}
             <span className="text-base font-normal text-muted">({category.products.length})</span>
           </h2>
-          <ul className="grid gap-3 xl:grid-cols-2">
+          <ul className={GRID}>
             {category.products.map((product) => (
-              <ProductCard key={product.id} category={category} product={product} quantity={quantityOf(product.id)} colorIndex={index} />
+              <ProductCard key={product.id} product={product} quantity={quantityOf(product.id)} />
             ))}
           </ul>
         </section>
