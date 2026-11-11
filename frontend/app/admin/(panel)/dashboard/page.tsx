@@ -8,11 +8,13 @@
 //   3. Two charts by day: udhaar given next to payments received, and how
 //      the total outstanding is growing.
 //   4. Two tables: the top 5 dues and the overdue customers.
+//   5. A box with the number of new shop orders, linking to the Orders page.
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import Chart, { type ChartPoint, type ChartSeries } from "@/components/Chart";
 import { Amount, EmptyState, ErrorBox, PageHeader, Panel, Segmented, Skeleton, Stat } from "@/components/ui";
-import { getCustomers, getDailyStats, getOverdue, getTopDues } from "@/lib/api";
+import { getCustomers, getDailyStats, getOrderCounts, getOverdue, getTopDues } from "@/lib/api";
 import { formatDay, formatDayLong, formatRupees } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
@@ -34,6 +36,8 @@ export default function DashboardPage() {
   // A new loader (and so a new request) is made whenever the period changes
   const loadSeries = useCallback(() => getDailyStats(days), [days]);
   const stats = useAsync(loadSeries);
+  // How many shop orders are new (the box under the headline numbers)
+  const orderCounts = useAsync(getOrderCounts);
 
   const owing = (lists.data?.customers ?? []).filter((customer) => customer.balance > 0);
   const series = stats.data ?? [];
@@ -102,6 +106,23 @@ export default function DashboardPage() {
           </div>
         </Panel>
       </div>
+
+      {/* New orders from the online shop */}
+      <Panel className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Stat
+            label={t("dashboard.newOrders")}
+            value={orderCounts.data ? orderCounts.data.new : "-"}
+            tone={orderCounts.data && orderCounts.data.new > 0 ? "red" : "plain"}
+          />
+          <Link
+            href="/admin/orders/"
+            className="inline-flex min-h-11 items-center rounded-md border border-line-strong bg-surface px-4 font-medium hover:border-brand hover:bg-brand-soft"
+          >
+            {t("dashboard.openOrders")}
+          </Link>
+        </div>
+      </Panel>
 
       {/* Charts. While reloading, the old chart stays visible and fades a little */}
       <div className={`mt-4 grid gap-4 lg:grid-cols-2 ${stats.loading && stats.data ? "opacity-60" : ""}`}>

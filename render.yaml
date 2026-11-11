@@ -25,6 +25,12 @@ services:
         sync: false
       - key: SHOP_PHONE
         sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: SHOP_WHATSAPP_NUMBER
+        sync: false
       - key: SARVAM_API_KEY
         sync: false
       - key: DATABASE_URL

@@ -12,10 +12,29 @@ import sys
 import time
 from collections import defaultdict
 
+from app import nodes
+from app.database import STARTER_CATALOGUE
 from app.llm import is_rate_limit_error
 from app.nodes import extract_entries, understand
 from app.whatsapp import normalize_phone
 from evals.test_messages import TEST_MESSAGES
+
+
+
+def starter_products() -> list[dict]:
+    """
+    The starter shop catalogue as a product list. The evals use this instead of the
+    real products table, so the amounts they expect do not change when the shopkeeper
+    edits prices (and the evals never need the database).
+    """
+    return [
+        {"name": name, "price": price, "unit": unit, "category_name": category, "is_available": True}
+        for category, _emoji, items in STARTER_CATALOGUE
+        for name, price, unit in items
+    ]
+
+
+nodes.load_shop_products = starter_products
 
 PAUSE_BETWEEN_CASES_SECONDS = 6   # about 2 model calls per case, so roughly 20 per minute at worst
 WAIT_ON_LIMIT_SECONDS = 35        # Gemini tells us to retry after about 30 seconds

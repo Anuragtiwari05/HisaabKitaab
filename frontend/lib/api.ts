@@ -5,14 +5,27 @@
 
 import type { Key } from "./i18n";
 import type {
+  AdminCategory,
+  AdminProduct,
   Bill,
+  CartChange,
   ChatResponse,
+  CheckoutDetails,
   Customer,
   CustomerDetail,
   DailyPoint,
   Decision,
+  KhataResult,
+  OrderCounts,
+  OrderDetail,
+  OrderLineRequest,
+  OrderRow,
+  OrderStatus,
   OverdueCustomer,
+  PlaceOrderResult,
+  PlacedOrder,
   ReminderRecord,
+  ShopCatalogue,
   VoiceResponse,
 } from "./types";
 
@@ -29,6 +42,7 @@ const AI_TIMEOUT_MS = 90_000;
 
 /** What went wrong, in a few words. */
 export type ErrorCode =
+  | "unauthorized"
   | "network"
   | "timeout"
   | "busy"
@@ -57,6 +71,7 @@ export class ApiError extends Error {
 
 /** Picks the error code that fits an HTTP status. */
 function codeForStatus(status: number): ErrorCode {
+  if (status === 401) return "unauthorized";
   if (status === 429) return "busy";
   if (status === 404) return "notFound";
   if (status === 409) return "conflict";
@@ -86,7 +101,24 @@ async function readErrorDetail(response: Response): Promise<string | null> {
   }
 }
 
-/** Sends a request, waits at most timeoutMs, and returns the JSON answer. */
+// What to do when the server says "not logged in". The admin frame (AdminShell)
+// sets this to its router, which sends the shopkeeper to the login page.
+let onUnauthorized: (() => void) | null = null;
+
+/** Registers the function that opens the login page. Pass null to remove it. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
+function goToLogin(): void {
+  onUnauthorized?.();
+}
+
+/**
+ * Sends a request, waits at most timeoutMs, and returns the JSON answer.
+ * The browser sends the login cookie with it (credentials: "include"). A 401 on
+ * any shopkeeper call (except the login itself) sends the person to the login page.
+ */
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -95,9 +127,11 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFA
     const response = await fetch(`${API_BASE}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...init.headers },
+      credentials: "include",
       signal: controller.signal,
     });
     if (!response.ok) {
+      if (response.status === 401 && path !== "/api/admin/login") goToLogin();
       throw new ApiError(codeForStatus(response.status), await readErrorDetail(response));
     }
     return (await response.json()) as T;
@@ -150,7 +184,16 @@ export async function sendVoice(
   const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
   try {
     // No Content-Type header here: the browser must add the multipart boundary itself
-    const response = await fetch(`${API_BASE}/api/voice`, { method: "POST", body: form, signal: controller.signal });
+    const response = await fetch(`${API_BASE}/api/voice`, {
+      method: "POST",
+      body: form,
+      credentials: "include",
+      signal: controller.signal,
+    });
+    if (response.status === 401) {
+      goToLogin();
+      throw new ApiError("unauthorized");
+    }
     if (!response.ok) throw new ApiError(voiceCodeForStatus(response.status));
     if (!response.body) throw new ApiError("server");
 
@@ -234,6 +277,140 @@ export function updateAddress(customerId: number, address: string): Promise<{ id
     method: "PUT",
     body: JSON.stringify({ address }),
   });
+}
+
+// ======================================================================
+// Shopkeeper login
+// ======================================================================
+/** Checks the password. On success the browser keeps the login cookie. Wrong password: ApiError "unauthorized". */
+export function login(password: string): Promise<{ ok: boolean }> {
+  return request("/api/admin/login", { method: "POST", body: JSON.stringify({ password }) });
+}
+
+export function logout(): Promise<{ ok: boolean }> {
+  return request("/api/admin/logout", { method: "POST" });
+}
+
+/** Asks (without an error when not logged in) whether this browser is logged in. */
+export function getLoginStatus(): Promise<{ logged_in: boolean }> {
+  return request("/api/admin/status");
+}
+
+/** Succeeds when the shopkeeper is logged in. Otherwise the person is sent to the login page. */
+export function checkSession(): Promise<{ ok: boolean }> {
+  return request("/api/admin/session");
+}
+
+// ======================================================================
+// The customer shop (public)
+// ======================================================================
+export function getShopCatalogue(): Promise<ShopCatalogue> {
+  return request<ShopCatalogue>("/api/shop/catalogue");
+}
+
+/**
+ * Sends the cart and the checkout form. The server works out the prices and the
+ * total itself. Every expected answer comes back as a result (not an exception):
+ * ok, changed (an item is gone or its price changed), invalid (a wrong field) or
+ * limited (too many orders). Only network problems and server errors throw.
+ */
+export async function placeOrder(items: OrderLineRequest[], details: CheckoutDetails): Promise<PlaceOrderResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API_BASE}/api/orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items, ...details }),
+      signal: controller.signal,
+    });
+    const body = await response.json().catch(() => null);
+    if (response.ok) return { kind: "ok", order: body as PlacedOrder };
+    if (response.status === 409 && body?.detail === "cart_changed") {
+      return { kind: "changed", changes: body.changes as CartChange[] };
+    }
+    if (response.status === 429) return { kind: "limited" };
+    if (response.status === 422) {
+      return {
+        kind: "invalid",
+        field: typeof body?.field === "string" ? body.field : null,
+        message: typeof body?.detail === "string" ? body.detail : "Please check the details and try again.",
+      };
+    }
+    throw new ApiError("server");
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") throw new ApiError("timeout");
+    throw new ApiError("network");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ======================================================================
+// Shopkeeper: products, categories and orders
+// ======================================================================
+export function getAdminCatalogue(): Promise<AdminCategory[]> {
+  return request<AdminCategory[]>("/api/admin/catalogue");
+}
+
+export function addCategory(name: string, emoji: string): Promise<{ id: number }> {
+  return request("/api/admin/categories", { method: "POST", body: JSON.stringify({ name, emoji }) });
+}
+
+export function updateCategory(id: number, changes: { name?: string; emoji?: string }): Promise<{ id: number }> {
+  return request(`/api/admin/categories/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+}
+
+export function moveCategory(id: number, direction: "up" | "down"): Promise<{ ok: boolean }> {
+  return request(`/api/admin/categories/${id}/move`, { method: "POST", body: JSON.stringify({ direction }) });
+}
+
+/** Fails with ApiError "conflict" when the category still has products. */
+export function deleteCategory(id: number): Promise<{ ok: boolean }> {
+  return request(`/api/admin/categories/${id}`, { method: "DELETE" });
+}
+
+export function addProduct(product: { category_id: number; name: string; price: number; unit: string }): Promise<AdminProduct> {
+  return request("/api/admin/products", { method: "POST", body: JSON.stringify(product) });
+}
+
+export function updateProduct(
+  id: number,
+  changes: { name?: string; price?: number; unit?: string; is_available?: boolean },
+): Promise<AdminProduct> {
+  return request(`/api/admin/products/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+}
+
+export function moveProduct(id: number, direction: "up" | "down"): Promise<{ ok: boolean }> {
+  return request(`/api/admin/products/${id}/move`, { method: "POST", body: JSON.stringify({ direction }) });
+}
+
+export function deleteProduct(id: number): Promise<{ ok: boolean }> {
+  return request(`/api/admin/products/${id}`, { method: "DELETE" });
+}
+
+/** Orders newest first. Leave status out for all of them. */
+export function getOrders(status?: OrderStatus): Promise<OrderRow[]> {
+  return request<OrderRow[]>(`/api/admin/orders${status ? `?status=${status}` : ""}`);
+}
+
+export function getOrder(id: number): Promise<OrderDetail> {
+  return request<OrderDetail>(`/api/admin/orders/${id}`);
+}
+
+/** How many orders are in each status. "new" is shown as a badge in the menu. */
+export function getOrderCounts(): Promise<OrderCounts> {
+  return request<OrderCounts>("/api/admin/orders-summary");
+}
+
+export function setOrderStatus(id: number, status: OrderStatus): Promise<{ id: number; status: OrderStatus }> {
+  return request(`/api/admin/orders/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+}
+
+/** Adds the order to the khata as one udhaar entry. Fails with ApiError "conflict" if it is already there. */
+export function addOrderToKhata(id: number): Promise<KhataResult> {
+  return request(`/api/admin/orders/${id}/khata`, { method: "POST" });
 }
 
 /** The translation key for the message that fits an error. */

@@ -4,8 +4,6 @@
 
 from datetime import date, datetime, timezone
 
-from fastapi.testclient import TestClient
-
 from app import api
 from app.billing import bill_number, build_bill, group_purchases_by_day, list_payments
 from app.formatting import IST
@@ -129,25 +127,25 @@ class FakeDb:
         }
 
 
-def test_bill_endpoint_returns_the_bill(monkeypatch) -> None:
+def test_bill_endpoint_returns_the_bill(monkeypatch, admin_client) -> None:
     fake = FakeDb()
     monkeypatch.setattr(api, "db", fake)
-    body = TestClient(api.app).get("/api/customers/12/bill?start=2026-11-09&end=2026-11-30").json()
+    body = admin_client.get("/api/customers/12/bill?start=2026-11-09&end=2026-11-30").json()
     assert body["summary"] == {"previous_balance": 500, "total_purchases": 200, "total_paid": 50, "balance_due": 650}
     assert fake.asked_for == [(12, date(2026, 11, 9), date(2026, 11, 30))]
 
 
-def test_bill_endpoint_all_time_has_no_previous_balance(monkeypatch) -> None:
+def test_bill_endpoint_all_time_has_no_previous_balance(monkeypatch, admin_client) -> None:
     fake = FakeDb()
     monkeypatch.setattr(api, "db", fake)
-    body = TestClient(api.app).get("/api/customers/12/bill").json()
+    body = admin_client.get("/api/customers/12/bill").json()
     assert body["previous_balance"] == 0 and body["summary"]["balance_due"] == 150
     assert fake.asked_for == [(12, None, None)]
 
 
-def test_bill_endpoint_errors(monkeypatch) -> None:
+def test_bill_endpoint_errors(monkeypatch, admin_client) -> None:
     monkeypatch.setattr(api, "db", FakeDb())
-    client = TestClient(api.app)
+    client = admin_client
     assert client.get("/api/customers/99/bill").status_code == 404
     assert client.get("/api/customers/12/bill?start=2026-12-01&end=2026-11-01").status_code == 422
     assert client.get("/api/customers/12/bill?start=not-a-date").status_code == 422

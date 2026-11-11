@@ -69,7 +69,7 @@ export default function KhataPage() {
             <EmptyState
               title={t("khata.emptyTitle")}
               text={t("khata.emptyText")}
-              actionHref="/"
+              actionHref="/admin/chat/"
               actionLabel={t("khata.openChat")}
             />
           ) : (

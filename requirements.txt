@@ -18,6 +18,9 @@ fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9
 
+# Signed login cookie for the shopkeeper pages
+itsdangerous>=2.1,<3
+
 # Tracing (optional at run time)
 langfuse>=3.0,<6
 

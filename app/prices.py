@@ -1,12 +1,18 @@
 # prices.py
-# Job of this file: a small price list of common kirana items, and
-# a lookup that can turn "2 kg dal" into a rupee amount.
-# Used only when the shopkeeper did not say the amount.
-# No AI and no database here, just plain Python.
+# Job of this file: turn "2 kg dal" into a rupee amount, when the shopkeeper
+# did not say the amount.
+#   1. FIRST it looks in the shop's products (the prices the shopkeeper sets
+#      on the Products page), matching Hinglish names and spelling mistakes.
+#   2. ONLY if no product matches, it uses the small built-in price list below.
+# No AI here, just plain Python. The matching functions take the product list
+# as an argument, so they can be tested without a database.
 
+import logging
 import re
 from difflib import get_close_matches
 from typing import Iterable
+
+logger = logging.getLogger(__name__)
 
 # Typical price in rupees for ONE unit of each item: (price, unit)
 # These are rough shop prices, not exact. The reply always tells the
@@ -68,6 +74,17 @@ ALIASES: dict[str, str] = {
     "jira": "jeera", "zeera": "jeera", "cumin": "jeera",
 }
 
+# Extra Hinglish words that help find SHOP PRODUCTS (word -> English word).
+# They are kept apart from ALIASES because they are not names in the built-in list.
+EXTRA_WORDS: dict[str, str] = {
+    "dhal": "dal", "dhaal": "dal",
+    "sarson": "mustard", "sarso": "mustard",
+    "gud": "jaggery", "gur": "jaggery",
+    "dahi": "curd", "makhan": "butter",
+    "mirch": "chilli", "mirchi": "chilli",
+    "dhaniya": "coriander", "pani": "water", "paani": "water",
+}
+
 # Units we understand: unit word -> (base unit, how many base units it is)
 # Example: 500 g is 0.5 kg, a dozen is 12 pieces.
 UNIT_TO_BASE: dict[str, tuple[str, float]] = {
@@ -91,6 +108,9 @@ def _normalize(text: str) -> str:
     return " ".join(letters_only.split())
 
 
+# ======================================================================
+# The built-in price list (the fallback)
+# ======================================================================
 def lookup_item(name: str) -> str | None:
     """
     Finds the price list name for what the shopkeeper wrote.
@@ -127,9 +147,9 @@ def _lookup_unit(unit: str) -> tuple[str, float] | None:
     return None
 
 
-def compute_item_cost(name: str, quantity: float | None, unit: str | None) -> int | None:
+def _static_item_cost(name: str, quantity: float | None, unit: str | None) -> int | None:
     """
-    Rupee cost of one item line, e.g. ("dal", 2, "kg") -> 280.
+    Cost from the built-in price list only, e.g. ("dal", 2, "kg") -> 280.
     Returns None if the item, quantity or unit is unknown or does not fit.
     A missing unit means the item's usual unit (dal means kg).
     """
@@ -150,15 +170,218 @@ def compute_item_cost(name: str, quantity: float | None, unit: str | None) -> in
     return round(price * quantity * factor)
 
 
-def compute_total(lines: Iterable[tuple[str, float | None, str | None]]) -> int | None:
+# ======================================================================
+# Shop products (the prices set on the Products page)
+# ======================================================================
+def load_shop_products() -> list[dict]:
+    """
+    Reads the shop's products from the database, in shop order.
+    If the database cannot be reached it returns an empty list, so the
+    built-in price list still works.
+    """
+    from app import database as db  # imported here so the matching code needs no database
+
+    try:
+        return list(db.list_all_products())
+    except Exception:  # noqa: BLE001 - a price lookup must never break the chat
+        logger.warning("Could not read shop products, using the built-in price list", exc_info=True)
+        return []
+
+
+def _singular(word: str) -> str:
+    """Drops a plural 's' from longer words: biscuits -> biscuit, chips -> chip."""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _word_key(word: str) -> str:
+    """
+    One key per meaning, so Hinglish and English words meet:
+    chawal, daal and tel become rice, dal and oil. Other words stay as they are.
+    """
+    for table in (ALIASES, EXTRA_WORDS):
+        if word in table:
+            return table[word]
+    if word in PRICES:
+        return word
+    single = _singular(word)
+    for table in (ALIASES, EXTRA_WORDS):
+        if single in table:
+            return table[single]
+    return single
+
+
+def _product_words(product: dict) -> list[str]:
+    """The words of a product's name, lowercase, e.g. 'Toor dal' -> ['toor', 'dal']."""
+    return _normalize(product["name"]).split()
+
+
+def product_keys(product: dict) -> set[str]:
+    """The meaning keys of the words in a product's name."""
+    return {_word_key(word) for word in _product_words(product)}
+
+
+def product_keywords(product: dict) -> str:
+    """
+    Extra search words for a product: every Hinglish spelling that means one
+    of its name words. 'Toor dal' gets 'daal dall dhal dhaal', 'Basmati rice'
+    gets 'chawal chaval'. The website puts these next to the name when it
+    filters, so a customer typing 'chawal' finds rice.
+    """
+    keys = product_keys(product)
+    own = set(_product_words(product))
+    extra = [
+        word
+        for word in sorted(set(ALIASES) | set(EXTRA_WORDS))
+        if " " not in word and word not in own and _word_key(word) in keys
+    ]
+    return " ".join(extra)
+
+
+def search_products(query: str, products: list[dict]) -> list[dict]:
+    """
+    The products that match what a customer typed, in shop order. Every word
+    typed must be found in the product's name, category or Hinglish keywords.
+    'chawal' finds the rice products and 'daal' finds the dal products.
+    """
+    words = [_singular(word) for word in _normalize(query).split()]
+    if not words:
+        return list(products)
+    found = []
+    for product in products:
+        text = " ".join(
+            [_normalize(product["name"]), _normalize(product.get("category_name") or ""), product_keywords(product)]
+        )
+        haystack = " ".join(_singular(word) for word in text.split())
+        if all(word in haystack for word in words):
+            found.append(product)
+    return found
+
+
+def _parse_pack(unit_text: str) -> tuple[float, str]:
+    """
+    Reads a product unit like '500 g' or '6 pieces' as (amount, base unit):
+    '500 g' -> (0.5, 'kg'), '600 ml' -> (0.6, 'litre'), '6 pieces' -> (6, 'piece'),
+    '1 pack' -> (1, 'packet'). An unknown unit word counts as its own unit.
+    """
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)?\s*([A-Za-z]+)\s*", unit_text or "")
+    if not match:
+        return 1.0, _normalize(unit_text or "")
+    amount = float(match.group(1)) if match.group(1) else 1.0
+    word = match.group(2).lower()
+    unit_info = _lookup_unit(word)
+    if unit_info is None:
+        return amount, word
+    base_unit, factor = unit_info
+    return amount * factor, base_unit
+
+
+def _query_keys(text: str, vocabulary: set[str]) -> list[str]:
+    """The meaning keys of the typed words. A misspelt word is first fixed to the nearest known word."""
+    keys = []
+    for word in text.split():
+        if word not in vocabulary and len(word) >= 4:
+            close = get_close_matches(word, list(vocabulary), n=1, cutoff=0.8)
+            word = close[0] if close else word
+        keys.append(_word_key(word))
+    return keys
+
+
+def _rank(pair: tuple[int, dict], typed: set[str], quantity: float | None, unit: str | None) -> tuple:
+    """Sort key used by match_products: smaller is better."""
+    index, product = pair
+    words = _product_words(product)
+    exact_words = len(typed & {_singular(word) for word in words})
+    pack_amount, base_unit = _parse_pack(product["unit"])
+    if unit and unit.strip() and quantity:
+        info = _lookup_unit(unit)
+        fits_pack = info is not None and info[0] == base_unit and abs(quantity * info[1] - pack_amount) < 1e-9
+    else:
+        fits_pack = pack_amount == 1
+    return (-exact_words, 0 if fits_pack else 1, len(words), index)
+
+
+def match_products(name: str, products: list[dict], quantity: float | None = None, unit: str | None = None) -> list[dict]:
+    """
+    The shop products that fit what the shopkeeper wrote, best first.
+    Every typed word must match a word of the product name (Hinglish and
+    spelling mistakes are handled). Best first means:
+      1. more words written exactly as in the product name,
+      2. a product pack that fits the quantity asked (1 kg for '1 kg ghee'),
+      3. shorter, more general names,
+      4. shop order. So just 'dal' gives the first dal on the Products page.
+    """
+    text = _normalize(name)
+    if not text or not products:
+        return []
+
+    vocabulary = {word for product in products for word in _product_words(product)}
+    vocabulary |= set(ALIASES) | set(EXTRA_WORDS) | set(PRICES)
+
+    # Try the words as typed first ("mustard oil"), then the built-in alias ("sarson ka tel")
+    phrases = [text] + ([ALIASES[text]] if text in ALIASES else [])
+    for phrase in phrases:
+        wanted = set(_query_keys(phrase, vocabulary))
+        typed = {_singular(word) for word in phrase.split()}
+        matches = [(index, product) for index, product in enumerate(products) if wanted <= product_keys(product)]
+        if matches:
+            return [product for _, product in sorted(matches, key=lambda pair: _rank(pair, typed, quantity, unit))]
+    return []
+
+
+def _product_cost(product: dict, quantity: float, unit: str | None) -> int | None:
+    """
+    Rupee cost of `quantity` x `unit` of one shop product, or None if the unit
+    does not fit (for example kg of eggs).
+    The product price is for ONE pack, e.g. Rs. 340 for '500 g'.
+    Without a unit, the number counts kg, litres, pieces or packets when the
+    pack is 1 of those ('dal 2' is 2 kg, 'eggs 12' is 12 pieces); for other
+    packs ('paneer 200 g') it counts packs.
+    """
+    pack_amount, base_unit = _parse_pack(product["unit"])
+    if unit is None or not unit.strip():
+        if pack_amount == 1 or base_unit in ("piece", "packet"):
+            return round(product["price"] * quantity / pack_amount)
+        return round(product["price"] * quantity)
+    unit_info = _lookup_unit(unit)
+    if unit_info is None or unit_info[0] != base_unit:
+        return None
+    return round(product["price"] * quantity * unit_info[1] / pack_amount)
+
+
+def compute_item_cost(
+    name: str, quantity: float | None, unit: str | None, products: list[dict] | None = None
+) -> int | None:
+    """
+    Rupee cost of one item line, e.g. ("dal", 2, "kg") -> 280.
+    With `products` (the shop's product list) the shop's own price is used.
+    Only when NO product matches the name, the built-in price list is used.
+    Returns None if the item, quantity or unit is unknown or does not fit.
+    """
+    if quantity is None or quantity <= 0:
+        return None
+    candidates = match_products(name, products or [], quantity, unit)
+    if candidates:
+        # A product matched, so the shop price decides, even if that means "unknown"
+        for product in candidates:
+            cost = _product_cost(product, quantity, unit)
+            if cost is not None:
+                return cost
+        return None
+    return _static_item_cost(name, quantity, unit)
+
+
+def compute_total(
+    lines: Iterable[tuple[str, float | None, str | None]], products: list[dict] | None = None
+) -> int | None:
     """
     Adds up many item lines. All or nothing: if even one item
     cannot be priced, the whole total is None.
+    `products` is the shop's product list (see compute_item_cost).
     """
     total = 0
     count = 0
     for name, quantity, unit in lines:
-        cost = compute_item_cost(name, quantity, unit)
+        cost = compute_item_cost(name, quantity, unit, products)
         if cost is None:
             return None
         total += cost

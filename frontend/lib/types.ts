@@ -147,3 +147,144 @@ export interface VoiceResponse extends ChatResponse {
   /** Which service wrote the text: "sarvam" or "gemini". */
   provider: string;
 }
+
+// ======================================================================
+// The online shop
+// ======================================================================
+
+/** One product as the customer shop sees it. */
+export interface ShopProduct {
+  id: number;
+  name: string;
+  /** For example "1 kg" or "1 pack". */
+  unit: string;
+  /** Whole rupees for ONE unit. */
+  price: number;
+  is_available: boolean;
+  /** Extra Hinglish search words, for example "chawal chaval" for rice. */
+  keywords: string;
+}
+
+export interface ShopCategory {
+  id: number;
+  name: string;
+  emoji: string;
+  products: ShopProduct[];
+}
+
+/** Answer of GET /api/shop/catalogue. */
+export interface ShopCatalogue {
+  shop: { name: string };
+  categories: ShopCategory[];
+}
+
+/** What the customer typed in the checkout form. */
+export interface CheckoutDetails {
+  name: string;
+  phone: string;
+  address: string;
+  landmark: string;
+  note: string;
+}
+
+/** One line of the order request. expected_price is what the customer saw. */
+export interface OrderLineRequest {
+  product_id: number;
+  quantity: number;
+  expected_price: number;
+}
+
+/** What changed in the cart since the customer added it. */
+export interface CartChange {
+  product_id: number;
+  name: string;
+  reason: "removed" | "unavailable" | "price_changed";
+  old_price: number | null;
+  new_price: number | null;
+}
+
+export interface PlacedOrderItem {
+  product_id: number;
+  product_name: string;
+  unit: string;
+  price: number;
+  quantity: number;
+  line_total: number;
+}
+
+/** A saved order, as returned by POST /api/orders. */
+export interface PlacedOrder {
+  order_id: number;
+  total: number;
+  items: PlacedOrderItem[];
+  whatsapp_url: string;
+}
+
+/** The possible answers of placing an order (none of them is thrown as an error). */
+export type PlaceOrderResult =
+  | { kind: "ok"; order: PlacedOrder }
+  | { kind: "changed"; changes: CartChange[] }
+  | { kind: "invalid"; field: string | null; message: string }
+  | { kind: "limited" };
+
+// ----- shopkeeper side -----
+
+export interface AdminProduct {
+  id: number;
+  category_id: number;
+  name: string;
+  price: number;
+  unit: string;
+  is_available: boolean;
+  keywords: string;
+}
+
+export interface AdminCategory {
+  id: number;
+  name: string;
+  emoji: string;
+  sort_order: number;
+  products: AdminProduct[];
+}
+
+export type OrderStatus = "new" | "confirmed" | "delivered" | "cancelled";
+
+/** One row of the orders list. */
+export interface OrderRow {
+  id: number;
+  customer_name: string;
+  /** Stored as 91XXXXXXXXXX. */
+  customer_phone: string;
+  address: string;
+  landmark: string | null;
+  note: string | null;
+  total: number;
+  status: OrderStatus;
+  created_at: string;
+  /** Set when the order was added to the khata. */
+  khata_added_at: string | null;
+  khata_transaction_id: number | null;
+  /** Total quantity of all items. */
+  item_count: number;
+}
+
+export interface OrderItemRow {
+  product_id: number | null;
+  product_name: string;
+  unit: string;
+  price: number;
+  quantity: number;
+  line_total: number;
+}
+
+export type OrderDetail = Omit<OrderRow, "item_count"> & { items: OrderItemRow[] };
+
+export type OrderCounts = Record<OrderStatus, number>;
+
+export interface KhataResult {
+  customer_id: number;
+  customer_name: string;
+  transaction_id: number;
+  amount: number;
+  new_customer: boolean;
+}

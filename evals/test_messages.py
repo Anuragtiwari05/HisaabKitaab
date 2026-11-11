@@ -8,16 +8,16 @@
 #   intent   : the expected intent
 #   entries  : the expected entries (only for add_entry). "amount": None means
 #              the amount must stay unknown, so the app asks a question.
-#              Amounts from the price list: dal 140/kg, oil 160/litre, rice 60/kg,
-#              sugar 45/kg, atta 45/kg, soap 40, biscuit 10/packet, maggi 14/packet,
-#              milk 60/litre, eggs 8 each.
+#              Amounts from the starter shop catalogue (see evaluate.py): dal 140/kg,
+#              oil 160/litre, rice 85/kg (Basmati, the first rice), sugar 45/kg, atta 45/kg,
+#              soap 40, biscuit 10/packet, maggi 14/packet, milk 60/litre, eggs 8 each.
 
 TEST_MESSAGES: list[dict] = [
     # ---------- add_credit: one credit, amount said or taken from the price list ----------
     {"category": "add_credit", "message": "Sharma ji ko 2 kg dal udhaar", "intent": "add_entry",
      "entries": [{"customer": "Sharma", "type": "credit", "amount": 280}]},
     {"category": "add_credit", "message": "Gupta ji ne 1 litre tel aur 5 kg chawal udhaar liya", "intent": "add_entry",
-     "entries": [{"customer": "Gupta", "type": "credit", "amount": 460}]},
+     "entries": [{"customer": "Gupta", "type": "credit", "amount": 585}]},
     {"category": "add_credit", "message": "Mehta ko 350 ka saman udhaar diya", "intent": "add_entry",
      "entries": [{"customer": "Mehta", "type": "credit", "amount": 350}]},
     {"category": "add_credit", "message": "Naya customer Rohan, number 9123456780, 1 kg atta udhaar", "intent": "add_entry",

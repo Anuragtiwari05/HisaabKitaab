@@ -1,6 +1,9 @@
 # api.py
 # Job of this file: the FastAPI web server for the frontend.
 # It exposes the chat, the approval step and the ledger data as JSON.
+# Two kinds of routes:
+#   - private routes (the shopkeeper's chat, khata, bills...): need the login cookie
+#   - public routes: /api/health, the login itself, and the customer shop (shop_api.py)
 # If the folder frontend/out exists (the built website), the same server
 # also serves it at "/", so the whole app runs as ONE service.
 
@@ -11,7 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import AsyncIterator, Iterator, NoReturn
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,6 +23,7 @@ from starlette.formparsers import MultiPartParser
 from starlette.responses import Response
 from starlette.types import Scope
 
+from app import auth
 from app import database as db
 from app import service
 from app.billing import build_bill
@@ -27,6 +31,7 @@ from app.config import BASE_DIR, OVERDUE_DAYS, SHOP_ADDRESS, SHOP_NAME, SHOP_PHO
 from app.formatting import days_since, now_ist
 from app.i18n import DEFAULT_LANGUAGE
 from app.llm import is_rate_limit_error
+from app.shop_api import admin_shop_router, public_shop_router
 from app.speech import MAX_AUDIO_BYTES, AudioRejected, SpeechError, Transcript, transcribe, validate_audio
 from app.stats import build_daily_series, summarize_customer
 from app.whatsapp import normalize_phone
@@ -80,6 +85,12 @@ class AddressRequest(BaseModel):
     address: str = Field(max_length=300)
 
 
+class LoginRequest(BaseModel):
+    """The shopkeeper's password."""
+
+    password: str = Field(min_length=1, max_length=200)
+
+
 # ======================================================================
 # App setup
 # ======================================================================
@@ -87,21 +98,34 @@ class AddressRequest(BaseModel):
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """On start: create the tables and the checkpointer. On stop: close connections."""
     db.init_db()
+    # Adds the starter catalogue on the very first start (never when products already exist)
+    added = db.seed_catalogue()
+    if added:
+        logger.info("Added %s starter products to the shop", added)
     service.get_graph()
     logger.info("HisaabKitaab API is ready")
     yield
     service.close_graph()
+    db.close_pool()
 
 
-app = FastAPI(title="HisaabKitaab API", lifespan=lifespan)
+# The interactive docs (/docs, /openapi.json) are switched off: they would list every
+# private route for anyone who asks
+app = FastAPI(title="HisaabKitaab API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 # Lets the frontend dev server (port 3000) talk to this backend (port 8000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    # The login cookie must travel with requests from the dev server
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Every shopkeeper route is added to this router, which answers 401 without a valid login
+admin = APIRouter(dependencies=[Depends(auth.require_admin)])
 
 
 def _raise_friendly(error: Exception, log_text: str, message: str) -> NoReturn:
@@ -126,7 +150,40 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/api/chat")
+@app.post("/api/admin/login")
+def login(request: LoginRequest, http_request: Request, response: Response) -> dict:
+    """
+    Checks the password and, if it is right, sets the login cookie (signed,
+    HTTP-only, valid for 7 days). Too many tries from one address get a 429.
+    """
+    if not auth.login_limiter.allow(auth.client_ip(http_request)):
+        raise HTTPException(status_code=429, detail="Too many tries. Please wait a few minutes.")
+    if not auth.password_is_correct(request.password):
+        raise HTTPException(status_code=401, detail="Wrong password.")
+    auth.set_login_cookie(http_request, response)
+    return {"ok": True}
+
+
+@app.post("/api/admin/logout")
+def logout(response: Response) -> dict:
+    """Removes the login cookie. Safe to call when not logged in."""
+    auth.clear_login_cookie(response)
+    return {"ok": True}
+
+
+@app.get("/api/admin/status")
+def login_status(http_request: Request) -> dict:
+    """Open to everyone: says whether this browser is logged in (the login page uses it to skip itself)."""
+    return {"logged_in": auth.token_is_valid(http_request.cookies.get(auth.COOKIE_NAME))}
+
+
+@admin.get("/api/admin/session")
+def session() -> dict:
+    """The website asks this to know if the shopkeeper is logged in (401 means no)."""
+    return {"ok": True}
+
+
+@admin.post("/api/chat")
 def chat(request: ChatRequest) -> dict:
     """Runs one shopkeeper message through the graph. May return drafts to approve."""
     try:
@@ -137,8 +194,13 @@ def chat(request: ChatRequest) -> dict:
 
 @app.middleware("http")
 async def reject_huge_voice_uploads(request: Request, call_next):  # type: ignore[no-untyped-def]
-    """Refuses a voice upload that is far too big before reading it (saves memory)."""
+    """
+    Refuses a voice upload before reading it: first if nobody is logged in
+    (the body would otherwise be read before the login check), then if it is far too big.
+    """
     if request.url.path == "/api/voice":
+        if not auth.token_is_valid(request.cookies.get(auth.COOKIE_NAME)):
+            return JSONResponse(status_code=401, content={"detail": "Please log in."})
         declared = int(request.headers.get("content-length") or 0)
         if declared > MAX_AUDIO_BYTES + 64 * 1024:
             return JSONResponse(status_code=413, content={"detail": "too_large"})
@@ -168,7 +230,7 @@ def _voice_events(transcript: Transcript, thread_id: str, language: str) -> Iter
     yield _event({"event": "result", "transcript": transcript.text, "provider": transcript.provider, **result})
 
 
-@app.post("/api/voice")
+@admin.post("/api/voice")
 def voice(
     audio: UploadFile = File(...),
     thread_id: str = Form(..., min_length=1, max_length=100),
@@ -193,7 +255,7 @@ def voice(
     return StreamingResponse(_voice_events(transcript, thread_id, language), media_type="application/x-ndjson")
 
 
-@app.post("/api/reminders/decision")
+@admin.post("/api/reminders/decision")
 def reminder_decision(request: DecisionRequest) -> dict:
     """Resumes the paused graph with approve or reject for each reminder."""
     try:
@@ -205,13 +267,13 @@ def reminder_decision(request: DecisionRequest) -> dict:
         _raise_friendly(error, "Sending reminders failed", "Sending the reminders failed. Please try again.")
 
 
-@app.get("/api/customers")
+@admin.get("/api/customers")
 def list_customers() -> list[dict]:
     """All customers with balance, phone and last payment, biggest balance first."""
     return db.get_all_customers()
 
 
-@app.get("/api/customers/{name}")
+@admin.get("/api/customers/{name}")
 def customer_detail(name: str) -> dict:
     """
     One customer's full overview: contact details and balance (summary),
@@ -230,7 +292,7 @@ def customer_detail(name: str) -> dict:
     }
 
 
-@app.get("/api/customers/{customer_id}/bill")
+@admin.get("/api/customers/{customer_id}/bill")
 def customer_bill(customer_id: int, start: date | None = None, end: date | None = None) -> dict:
     """
     A customer's bill: shop and customer details, bill number, the date range,
@@ -246,7 +308,7 @@ def customer_bill(customer_id: int, start: date | None = None, end: date | None 
     return build_bill(shop, data["customer"], data["transactions"], data["previous_balance"], start, end, now_ist().date())
 
 
-@app.get("/api/stats/daily")
+@admin.get("/api/stats/daily")
 def daily_stats(days: int = 14) -> dict:
     """Udhaar given, payments received and total outstanding for each of the last days."""
     days = max(7, min(days, 90))
@@ -254,25 +316,25 @@ def daily_stats(days: int = 14) -> dict:
     return {"days": days, "series": series}
 
 
-@app.get("/api/dues/top")
+@admin.get("/api/dues/top")
 def top_dues(limit: int = 5) -> list[dict]:
     """The customers who owe the most."""
     return db.get_top_dues(max(1, min(limit, 50)))
 
 
-@app.get("/api/overdue")
+@admin.get("/api/overdue")
 def overdue() -> list[dict]:
     """Customers who owe money and have not paid for OVERDUE_DAYS days."""
     return [_with_overdue_days(c) for c in db.get_overdue_customers(OVERDUE_DAYS)]
 
 
-@app.get("/api/reminders")
+@admin.get("/api/reminders")
 def reminders() -> list[dict]:
     """Reminder history with status, newest first."""
     return db.list_reminders()
 
 
-@app.put("/api/customers/{customer_id}/phone")
+@admin.put("/api/customers/{customer_id}/phone")
 def update_customer_phone(customer_id: int, request: PhoneRequest) -> dict:
     """Saves a customer's phone number after checking it."""
     if db.get_customer_by_id(customer_id) is None:
@@ -287,7 +349,7 @@ def update_customer_phone(customer_id: int, request: PhoneRequest) -> dict:
     return {"id": customer_id, "phone": phone}
 
 
-@app.put("/api/customers/{customer_id}/address")
+@admin.put("/api/customers/{customer_id}/address")
 def update_customer_address(customer_id: int, request: AddressRequest) -> dict:
     """Saves (or clears) a customer's address."""
     if db.get_customer_by_id(customer_id) is None:
@@ -298,23 +360,32 @@ def update_customer_address(customer_id: int, request: AddressRequest) -> dict:
 
 
 # ======================================================================
+# Add the routers (must happen BEFORE the website is mounted below)
+# ======================================================================
+app.include_router(admin)
+app.include_router(public_shop_router)
+app.include_router(admin_shop_router)
+
+
+# ======================================================================
 # The website (must be added AFTER all /api routes)
 # ======================================================================
 class ExportedSiteFiles(StaticFiles):
     """
     Serves the exported website. Next.js asks for prefetch files named like
-    "__next.khata.__PAGE__.txt", but the export may store them as
-    "__next.khata/__PAGE__.txt". When the first name is missing we try the
-    second one, so the browser gets no 404 errors while moving between pages.
+    "__next.khata.__PAGE__.txt" or "__next.admin.login.__PAGE__.txt", but the
+    export stores them in folders: "__next.khata/__PAGE__.txt" and
+    "__next.admin/login/__PAGE__.txt". When the first name is missing we try
+    the folder version, so the browser gets no 404 errors while moving between pages.
     """
 
     async def get_response(self, path: str, scope: Scope) -> Response:
-        """Normal lookup first, then the nested prefetch file name."""
+        """Normal lookup first, then the folder version of the prefetch file name."""
         response = await super().get_response(path, scope)
         folder, name = os.path.split(path)  # works with / and \ (Windows)
         if response.status_code == 404 and name.startswith("__next.") and name.endswith(".txt"):
-            parts = name.split(".")
-            nested_path = os.path.join(folder, ".".join(parts[:-2]), ".".join(parts[-2:]))
+            parts = name.split(".")  # e.g. ["__next", "admin", "login", "__PAGE__", "txt"]
+            nested_path = os.path.join(folder, ".".join(parts[:2]), *parts[2:-2], ".".join(parts[-2:]))
             return await super().get_response(nested_path, scope)
         return response
 

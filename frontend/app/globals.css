@@ -99,6 +99,12 @@ body {
   to { transform: translateX(0); opacity: 1; }
 }
 
+/* The phone cart slides up from the bottom */
+@keyframes hk-slide-up {
+  from { transform: translateY(32px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

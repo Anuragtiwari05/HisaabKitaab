@@ -27,7 +27,7 @@ export default function RemindersPage() {
           <EmptyState
             title={t("reminders.emptyTitle")}
             text={t("reminders.emptyText")}
-            actionHref="/"
+            actionHref="/admin/chat/"
             actionLabel={t("khata.openChat")}
           />
         </Panel>

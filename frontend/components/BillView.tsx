@@ -1,7 +1,7 @@
 "use client";
 
 // BillView.tsx
-// Job of this file: the bill screen (opened as /bill/?customer=12).
+// Job of this file: the bill screen (opened as /admin/bill/?customer=12).
 // It has two parts:
 //   1. Controls (hidden when printing): a period picker (All time, Last 30 days,
 //      This month, Custom), the Print / Download PDF button, and Share on WhatsApp.
@@ -67,7 +67,7 @@ export default function BillView() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-5">
         <Panel>
-          <EmptyState title={t("bill.missing")} text="" actionHref="/khata/" actionLabel={t("bill.back")} />
+          <EmptyState title={t("bill.missing")} text="" actionHref="/admin/khata/" actionLabel={t("bill.back")} />
         </Panel>
       </div>
     );
@@ -101,7 +101,7 @@ export default function BillView() {
     <div className="mx-auto max-w-4xl px-4 py-5 print:max-w-none print:p-0">
       {/* Everything inside this block is hidden when the bill is printed */}
       <div className="mb-4 space-y-4 print:hidden">
-        <Link href="/khata/" className="inline-flex min-h-11 items-center font-medium text-brand hover:underline">
+        <Link href="/admin/khata/" className="inline-flex min-h-11 items-center font-medium text-brand hover:underline">
           {t("bill.back")}
         </Link>
 

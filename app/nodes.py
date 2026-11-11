@@ -16,7 +16,7 @@ from app.config import OVERDUE_DAYS, SHOP_NAME
 from app.formatting import days_since, format_rupees
 from app.i18n import LANGUAGE_NAMES, clean_language, t
 from app.llm import ask_structured, get_llm, message_text
-from app.prices import compute_total
+from app.prices import compute_total, load_shop_products
 from app.schemas import (
     Entry,
     ExtractedEntries,
@@ -171,14 +171,21 @@ How to build the entries:
 Never invent entries."""
 
 
-def fill_amount_from_prices(entry: Entry) -> Entry:
+def needs_price_lookup(entry: Entry) -> bool:
+    """True for a credit that lists items but has no amount yet."""
+    return entry.amount is None and entry.type == "credit" and bool(entry.items)
+
+
+def fill_amount_from_prices(entry: Entry, products: list[dict] | None = None) -> Entry:
     """
-    If a credit has no amount, try to work it out from the price list.
+    If a credit has no amount, try to work it out from the prices: the shop's
+    own products first (`products`, set on the Products page), and the built-in
+    price list only for items that are not in the shop.
     If any item is unknown or has no quantity, the amount stays unknown.
     """
-    if entry.amount is not None or entry.type != "credit" or not entry.items:
+    if not needs_price_lookup(entry):
         return entry
-    total = compute_total((item.name, item.quantity, item.unit) for item in entry.items)
+    total = compute_total(((item.name, item.quantity, item.unit) for item in entry.items), products)
     if total is None:
         return entry
     return entry.model_copy(update={"amount": total, "amount_from_price_list": True})
@@ -201,7 +208,10 @@ def extract_entries(state: GraphState) -> dict:
         )
     result = ask_structured(ExtractedEntries, EXTRACT_SYSTEM, prompt)
     extracted = result.entries if result else []
-    entries = [fill_amount_from_prices(Entry(**e.model_dump())) for e in extracted]
+    entries = [Entry(**e.model_dump()) for e in extracted]
+    # Read the shop's prices once (one database call), and only if some entry needs them
+    products = load_shop_products() if any(needs_price_lookup(entry) for entry in entries) else None
+    entries = [fill_amount_from_prices(entry, products) for entry in entries]
     return {"entries": [entry.model_dump() for entry in entries]}
 
 

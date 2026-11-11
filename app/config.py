@@ -3,6 +3,7 @@
 # All other files import their settings from here.
 
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -32,6 +33,19 @@ SHOP_PHONE = os.getenv("SHOP_PHONE") or None
 
 # .env stores everything as text, so convert to a number for date maths
 OVERDUE_DAYS = int(os.getenv("OVERDUE_DAYS") or "30")
+
+
+# ---------- Shopkeeper login (required) ----------
+# One password protects every /admin page and API route. The session secret
+# signs the login cookie, so nobody can forge it without knowing the secret.
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
+SESSION_SECRET = os.getenv("SESSION_SECRET")
+
+
+# ---------- Online shop (required) ----------
+# The shop's own WhatsApp number. Customer orders open a chat with this number.
+# Format: 91 followed by 10 digits starting with 6 to 9, e.g. 919876543210
+SHOP_WHATSAPP_NUMBER = os.getenv("SHOP_WHATSAPP_NUMBER")
 
 
 # ---------- Database (Neon PostgreSQL) ----------
@@ -68,9 +82,25 @@ LANGFUSE_ENABLED = bool(
 
 
 # ---------- Fail fast ----------
-# Without these two, nothing works, so stop right away with a clear message
+# Without these, nothing works (or the private pages would be unprotected),
+# so stop right away with a clear message
 if not GEMINI_API_KEY:
     raise RuntimeError("GEMINI_API_KEY is missing. Add it to the .env file.")
 
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is missing. Copy it from Neon's Connect button into .env.")
+
+if not ADMIN_PASSWORD:
+    raise RuntimeError("ADMIN_PASSWORD is missing. Choose a password and add it to the .env file.")
+
+# A short secret is easy to guess, and then anyone could forge a login cookie
+if not SESSION_SECRET or len(SESSION_SECRET) < 16:
+    raise RuntimeError(
+        "SESSION_SECRET is missing or too short (use at least 16 characters). "
+        "Create one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+    )
+
+if not SHOP_WHATSAPP_NUMBER or not re.fullmatch(r"91[6-9]\d{9}", SHOP_WHATSAPP_NUMBER):
+    raise RuntimeError(
+        "SHOP_WHATSAPP_NUMBER is missing or wrong. Use 91 and 10 digits, e.g. 919876543210."
+    )

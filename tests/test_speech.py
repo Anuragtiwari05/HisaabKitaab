@@ -141,7 +141,7 @@ def post_voice(client: TestClient, content: bytes = AUDIO, content_type: str = "
     )
 
 
-def test_voice_endpoint_sends_the_transcript_then_the_reply(monkeypatch) -> None:
+def test_voice_endpoint_sends_the_transcript_then_the_reply(monkeypatch, admin_client) -> None:
     sent_to_graph: list = []
 
     def fake_chat(message: str, thread_id: str, language: str) -> dict:
@@ -150,7 +150,7 @@ def test_voice_endpoint_sends_the_transcript_then_the_reply(monkeypatch) -> None
 
     monkeypatch.setattr(api, "transcribe", lambda audio, content_type: speech.Transcript("Sharma ji ne 100 diye", "gemini"))
     monkeypatch.setattr(api.service, "chat", fake_chat)
-    response = post_voice(TestClient(api.app))
+    response = post_voice(admin_client)
     events = [json.loads(line) for line in response.text.splitlines()]
     assert response.status_code == 200
     assert events[0] == {"event": "transcript", "transcript": "Sharma ji ne 100 diye", "provider": "gemini"}
@@ -158,18 +158,18 @@ def test_voice_endpoint_sends_the_transcript_then_the_reply(monkeypatch) -> None
     assert sent_to_graph == [("Sharma ji ne 100 diye", "t1", "en")]  # the SAME graph and thread as /api/chat
 
 
-def test_voice_endpoint_reports_a_graph_failure_after_the_transcript(monkeypatch) -> None:
+def test_voice_endpoint_reports_a_graph_failure_after_the_transcript(monkeypatch, admin_client) -> None:
     def broken_chat(message: str, thread_id: str, language: str) -> dict:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(api, "transcribe", lambda audio, content_type: speech.Transcript("hello", "sarvam"))
     monkeypatch.setattr(api.service, "chat", broken_chat)
-    events = [json.loads(line) for line in post_voice(TestClient(api.app)).text.splitlines()]
+    events = [json.loads(line) for line in post_voice(admin_client).text.splitlines()]
     assert [event["event"] for event in events] == ["transcript", "error"] and events[1]["code"] == "server"
 
 
-def test_voice_endpoint_error_statuses(monkeypatch) -> None:
-    client = TestClient(api.app)
+def test_voice_endpoint_error_statuses(monkeypatch, admin_client) -> None:
+    client = admin_client
     assert post_voice(client, content_type="text/plain").status_code == 415
     assert post_voice(client, content=b"tiny").status_code == 400
     assert post_voice(client, content=b"x" * (speech.MAX_AUDIO_BYTES + 10)).status_code == 413

@@ -2,7 +2,7 @@
 
 // BillLink.tsx
 // Job of this file: the "Generate Bill" button for one customer. It is a link
-// to the bill page (/bill/?customer=ID). Used on every row of the Khata list
+// to the bill page (/admin/bill/?customer=ID). Used on every row of the Khata list
 // and in the customer panel, so the button looks the same everywhere.
 
 import Link from "next/link";
@@ -20,7 +20,7 @@ export default function BillLink({
   const { t } = useI18n();
   return (
     <Link
-      href={`/bill/?customer=${customer.id}`}
+      href={`/admin/bill/?customer=${customer.id}`}
       // A click here must not also open the customer panel behind it
       onClick={(event) => event.stopPropagation()}
       aria-label={t("bill.generateFor", { name: customer.name })}
