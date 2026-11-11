@@ -3,11 +3,12 @@
 // AdminShell.tsx
 // Job of this file: the frame around every shopkeeper page.
 //   1. Login check: it asks the server "am I logged in?" before showing anything.
-//      Not logged in means the person is sent to /admin/login/.
-//   2. Top bar (always): the app name on phones, "View shop", the language
-//      drop down and the Log out button.
-//   3. Desktop: a dark side bar on the left with the six screens.
-//      Phone: a tab bar at the bottom with the same six screens.
+//      Not logged in means the person is sent to /owner/login/. The answer also says
+//      which shop this is, and the shop's name is shown in the frame.
+//   2. Top bar (always): the shop name, "View shop" (the customer page of THIS shop), the language
+//      drop down and the Log out button. On phones it also holds the Share and Settings icons.
+//   3. Desktop: a dark side bar on the left with the six screens plus Share and Settings.
+//      Phone: a tab bar at the bottom with the six main screens.
 //   4. A red badge on Orders shows how many orders are new.
 // The page itself scrolls inside the middle part.
 
@@ -17,7 +18,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { checkSession, getOrderCounts, logout, setUnauthorizedHandler } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import { onOrdersChanged } from "@/lib/orders-events";
-import { BellIcon, BookIcon, BoxIcon, ChartIcon, ChatIcon, LogoutIcon, ReceiptIcon, StoreIcon } from "./Icons";
+import { BellIcon, BookIcon, BoxIcon, ChartIcon, ChatIcon, LogoutIcon, ReceiptIcon, SettingsIcon, ShareIcon, StoreIcon } from "./Icons";
 import LanguageSelect from "./LanguageSelect";
 import { ErrorBox, Skeleton } from "./ui";
 
@@ -31,6 +32,12 @@ const LINKS: { href: string; key: Key; Icon: typeof ChatIcon; badge?: "orders" }
   { href: "/admin/reminders/", key: "nav.reminders", Icon: BellIcon },
   { href: "/admin/products/", key: "nav.products", Icon: BoxIcon },
   { href: "/admin/orders/", key: "nav.orders", Icon: ReceiptIcon, badge: "orders" },
+];
+
+// Share and Settings: in the side bar on computers, icon buttons in the top bar on phones
+const EXTRA_LINKS: { href: string; key: Key; Icon: typeof ChatIcon }[] = [
+  { href: "/admin/share/", key: "nav.share", Icon: ShareIcon },
+  { href: "/admin/settings/", key: "nav.settings", Icon: SettingsIcon },
 ];
 
 /** How many orders are new. Reloads when the page changes, when an order changes, and every minute. */
@@ -68,6 +75,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   // checking: asking the server, ready: logged in, failed: could not reach the server
   const [gate, setGate] = useState<"checking" | "ready" | "failed">("checking");
   const [gateError, setGateError] = useState<unknown>(null);
+  // The shop this login belongs to (the answer of the login check)
+  const [shop, setShop] = useState<{ slug: string; name: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const newOrders = useNewOrderCount(gate === "ready", pathname);
 
@@ -78,7 +87,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
   // Any private request that answers 401 (for example after the 7 days) opens the login page
   useEffect(() => {
-    setUnauthorizedHandler(() => router.replace("/admin/login/"));
+    setUnauthorizedHandler(() => router.replace("/owner/login/"));
     return () => setUnauthorizedHandler(null);
   }, [router]);
 
@@ -86,8 +95,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     checkSession()
-      .then(() => {
-        if (!cancelled) setGate("ready");
+      .then((session) => {
+        if (cancelled) return;
+        setShop(session.shop);
+        setGate("ready");
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -110,7 +121,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       .catch(() => {
         // Even if the request fails, leave: the cookie expires by itself
       })
-      .finally(() => router.replace("/admin/login/"));
+      .finally(() => router.replace("/owner/login/"));
   };
 
   /** True for the link of the page we are on. */
@@ -147,7 +158,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     ) : null;
 
   const topButton =
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 font-medium hover:border-brand hover:bg-brand-soft";
+    "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 font-medium hover:border-brand hover:bg-brand-soft";
 
   return (
     <div className="flex h-dvh print:block print:h-auto">
@@ -155,7 +166,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       <aside className="hidden w-60 shrink-0 flex-col bg-sidebar text-white md:flex print:hidden">
         <div className="border-b border-white/10 px-5 py-4">
           <p className="text-xl font-bold leading-tight">{APP_NAME}</p>
-          <p className="text-sm text-white/70">{t("app.tagline")}</p>
+          <p className="truncate text-sm font-medium text-primary">{shop?.name ?? t("nav.shopFallback")}</p>
         </div>
         <nav aria-label={t("nav.main")} className="flex-1 space-y-1 p-3">
           {LINKS.map((link) => (
@@ -172,19 +183,47 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               {badge(link, false)}
             </Link>
           ))}
+          <div className="my-2 border-t border-white/10" />
+          {EXTRA_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={isActive(link.href) ? "page" : undefined}
+              className={`flex min-h-11 items-center gap-3 rounded-md px-3 font-medium ${
+                isActive(link.href) ? "bg-primary text-on-primary" : "text-white/80 hover:bg-sidebar-hover hover:text-white"
+              }`}
+            >
+              <link.Icon width={20} height={20} />
+              {t(link.key)}
+            </Link>
+          ))}
         </nav>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col print:block">
         {/* Top bar: the shop link, language drop down and log out are always here */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 md:justify-end md:px-4 print:hidden">
-          <p className="text-lg font-bold leading-tight text-brand md:hidden">{APP_NAME}</p>
+        <header className="flex h-14 shrink-0 items-center justify-end gap-2 border-b border-line bg-surface px-3 min-[420px]:justify-between md:justify-end md:px-4 print:hidden">
+          <p className="hidden min-w-0 truncate text-lg font-bold leading-tight text-brand min-[420px]:block md:hidden">
+            {shop?.name ?? APP_NAME}
+          </p>
           <div className="flex items-center gap-2">
-            <Link href="/" aria-label={t("nav.viewShop")} className={topButton}>
+            <Link href={shop ? `/s/${shop.slug}/` : "/"} aria-label={t("nav.viewShop")} className={topButton}>
               <StoreIcon width={18} height={18} />
               <span className="hidden md:inline">{t("nav.viewShop")}</span>
             </Link>
-            <LanguageSelect />
+            {/* Phones only: the side bar has these two on computers */}
+            {EXTRA_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-label={t(link.key)}
+                aria-current={isActive(link.href) ? "page" : undefined}
+                className={`${topButton} md:hidden ${isActive(link.href) ? "border-brand bg-brand-soft" : ""}`}
+              >
+                <link.Icon width={18} height={18} />
+              </Link>
+            ))}
+            <LanguageSelect compact />
             <button type="button" onClick={logOut} aria-label={t("nav.logout")} className={topButton}>
               <LogoutIcon width={18} height={18} />
               <span className="hidden md:inline">{t("nav.logout")}</span>

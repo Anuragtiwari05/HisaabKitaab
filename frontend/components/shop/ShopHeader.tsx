@@ -8,14 +8,18 @@
 //   Phones   : the search bar is a second row that stays stuck to the top of the
 //              screen while the products scroll (the category chips stick under it).
 //              The shop login button is a small icon button, so the header stays clean.
-//   Login    : "Shop login" opens the login page. If the shopkeeper is already
-//              logged in, the button says "Dashboard" and opens /admin/dashboard.
+//   Login    : "Shop login" opens the owner login page with THIS shop's Shop ID filled in.
+//              If the owner of this shop is already logged in, the button says "Dashboard"
+//              and opens /admin/dashboard.
+//   Change   : "Change shop" goes back to the home page, where another Shop ID can be typed.
 // All text on the yellow is the dark text colour (white on yellow would be unreadable).
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getLoginStatus } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { clearActiveShop } from "@/lib/recent-shops";
+import { ArrowLeftRight } from "lucide-react";
 import { CartIcon, ChartIcon, SearchIcon, StoreIcon } from "../Icons";
 import LanguageSelect from "../LanguageSelect";
 
@@ -44,7 +48,7 @@ function SearchBox({ query, onQuery, id }: { query: string; onQuery: (text: stri
  * The shopkeeper entrance in the navbar: "Shop login" (or "Dashboard" when the shopkeeper is
  * already logged in). On phones it is an icon button with an aria label.
  */
-function ShopkeeperButton() {
+function ShopkeeperButton({ slug }: { slug: string }) {
   const { t } = useI18n();
   const [loggedIn, setLoggedIn] = useState(false);
 
@@ -53,7 +57,8 @@ function ShopkeeperButton() {
     let cancelled = false;
     getLoginStatus()
       .then((status) => {
-        if (!cancelled) setLoggedIn(status.logged_in);
+        // "Dashboard" only for the owner of THIS shop; another shop's owner sees the normal login button
+        if (!cancelled) setLoggedIn(status.logged_in && status.shop?.slug === slug);
       })
       .catch(() => {
         // If the server cannot be reached, the button simply stays "Shop login"
@@ -61,13 +66,13 @@ function ShopkeeperButton() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [slug]);
 
   const label = loggedIn ? t("shop.dashboard") : t("shop.shopLogin");
   const Icon = loggedIn ? ChartIcon : StoreIcon;
   return (
     <Link
-      href={loggedIn ? "/admin/dashboard/" : "/admin/login/"}
+      href={loggedIn ? "/admin/dashboard/" : `/owner/login/?shop=${encodeURIComponent(slug)}`}
       aria-label={loggedIn ? t("shop.dashboardAria") : t("shop.shopLoginAria")}
       className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light sm:w-auto sm:px-4"
     >
@@ -77,7 +82,24 @@ function ShopkeeperButton() {
   );
 }
 
+/** Goes back to the home page to pick another shop (the shop used last is forgotten, so the home page stays open). */
+function ChangeShopButton() {
+  const { t } = useI18n();
+  return (
+    <Link
+      href="/?change=1"
+      onClick={clearActiveShop}
+      aria-label={t("entry.changeShopAria")}
+      className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light lg:w-auto lg:px-4"
+    >
+      <ArrowLeftRight width={20} height={20} aria-hidden="true" />
+      <span className="hidden text-sm font-semibold lg:inline">{t("entry.changeShop")}</span>
+    </Link>
+  );
+}
+
 export default function ShopHeader({
+  slug,
   shopName,
   itemCount,
   showSearch,
@@ -86,6 +108,8 @@ export default function ShopHeader({
   onCart,
   isHome,
 }: {
+  /** The Shop ID of the shop on screen. */
+  slug: string;
   shopName: string;
   itemCount: number;
   showSearch: boolean;
@@ -117,7 +141,8 @@ export default function ShopHeader({
           )}
 
           <LanguageSelect compact />
-          <ShopkeeperButton />
+          <ChangeShopButton />
+          <ShopkeeperButton slug={slug} />
 
           <button
             type="button"

@@ -1,7 +1,7 @@
 "use client";
 
 // shop/ShopView.tsx
-// Job of this file: the whole customer shop (the home page "/"). It owns the
+// Job of this file: the whole customer shop of ONE shop (the page /s/<shop id>/). It owns the
 // three screens and the shared state:
 //   shop      yellow header (search, language, shop login, cart), offer banners,
 //             "Shop by category" tiles, sticky category navigation, product cards, and the cart
@@ -12,14 +12,19 @@
 // The cart is a bottom sheet on phones (opened from the orange bar) and a
 // drawer from the right on computers (opened from the cart button).
 // All the texts are translated (English, Hindi, Marathi) with the same system as the admin pages.
+// The Shop ID comes from the address bar (lib/shop-slug.ts). A Shop ID with no shop shows the
+// "Shop not found" page; a shop that opens is remembered (lib/recent-shops.ts) for next time.
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getShopCatalogue } from "@/lib/api";
+import { ApiError, getShopCatalogue } from "@/lib/api";
 import { cart, useCart } from "@/lib/cart";
 import { formatRupees } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import type { Named } from "@/lib/names";
+import { forgetShop, rememberShop } from "@/lib/recent-shops";
 import { filterCategories } from "@/lib/shop-search";
+import { useShopSlug } from "@/lib/shop-slug";
 import type { CheckoutDetails, PlacedOrder } from "@/lib/types";
 import { useAsync } from "@/lib/useAsync";
 import { BasketIcon, CloseIcon, NoResultsIcon } from "../Icons";
@@ -31,13 +36,19 @@ import CheckoutView from "./CheckoutView";
 import OfferBanners from "./OfferBanners";
 import ProductList, { ProductSkeletons } from "./ProductList";
 import ShopHeader from "./ShopHeader";
+import ShopNotFound from "./ShopNotFound";
 import ThanksView from "./ThanksView";
 
 type View = "shop" | "checkout" | "thanks";
 
+// Never answers: used while the Shop ID is not known yet (the very first paint)
+const WAIT_FOR_SLUG = new Promise<never>(() => {});
+
 export default function ShopView() {
   const { t, lang } = useI18n();
-  const { data, error, loading, reload } = useAsync(getShopCatalogue);
+  const slug = useShopSlug();
+  const loadCatalogue = useCallback(() => (slug ? getShopCatalogue(slug) : WAIT_FOR_SLUG), [slug]);
+  const { data, error, loading, reload } = useAsync(loadCatalogue);
   const lines = useCart();
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("shop");
@@ -63,6 +74,15 @@ export default function ShopView() {
   useEffect(() => {
     if (shopName) document.title = `${shopName} | Order online`;
   }, [shopName]);
+
+  // A shop that opened is remembered for next time; a Shop ID that does not exist is forgotten
+  const missing = error instanceof ApiError && error.code === "notFound";
+  useEffect(() => {
+    if (data) rememberShop({ slug: data.shop.slug, name: data.shop.name });
+  }, [data]);
+  useEffect(() => {
+    if (missing && slug) forgetShop(slug);
+  }, [missing, slug]);
 
   // ----- Products, cart items and totals -----
   const productsById = useMemo(
@@ -184,9 +204,12 @@ export default function ShopView() {
   const inShop = view === "shop";
   const browsing = inShop && data && data.categories.length > 0;
 
+  if (missing) return <ShopNotFound slug={slug} />;
+
   return (
     <div className={`min-h-dvh ${inShop ? "pb-24 lg:pb-0" : ""}`}>
       <ShopHeader
+        slug={slug}
         shopName={shopName}
         itemCount={itemCount}
         showSearch={Boolean(browsing)}
@@ -198,7 +221,7 @@ export default function ShopView() {
 
       {/* ---------- Checkout and Thank you ---------- */}
       {view === "checkout" && (
-        <CheckoutView items={items} freeDeliveryAbove={freeDeliveryAbove} refreshing={loading} onBack={leaveCheckout} onChangesFound={handleChanges} onPlaced={handlePlaced} />
+        <CheckoutView slug={slug} items={items} freeDeliveryAbove={freeDeliveryAbove} refreshing={loading} onBack={leaveCheckout} onChangesFound={handleChanges} onPlaced={handlePlaced} />
       )}
       {view === "thanks" && placed && (
         <ThanksView order={placed.order} customerName={placed.name} namesById={namesById} onContinue={() => setView("shop")} />
@@ -281,14 +304,18 @@ export default function ShopView() {
             </main>
           </div>
 
-          {/* The footer only holds the Pexels credit. The shopkeeper login is in the navbar. */}
-          {data?.pexels_credit && (
-            <footer className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 px-4 pb-6 text-sm text-muted">
+          {/* The footer: the photo credits page (the pictures are credited there) and, when needed, the Pexels credit.
+              The shopkeeper login is in the navbar. */}
+          <footer className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 px-4 pb-6 text-sm text-muted">
+            <Link href="/credits/" className="inline-flex min-h-11 items-center underline hover:text-ink">
+              {t("shop.photoCredits")}
+            </Link>
+            {data?.pexels_credit && (
               <a href="https://www.pexels.com" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline hover:text-ink">
                 {t("shop.photosBy")}
               </a>
-            </footer>
-          )}
+            )}
+          </footer>
 
           {/* Phones: the orange bar at the bottom opens the cart sheet */}
           {data && itemCount > 0 && !cartOpen && (

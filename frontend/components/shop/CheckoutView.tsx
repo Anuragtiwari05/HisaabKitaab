@@ -46,6 +46,7 @@ function loadSavedDetails(): CheckoutDetails {
 }
 
 export default function CheckoutView({
+  slug,
   items,
   freeDeliveryAbove,
   refreshing,
@@ -53,6 +54,8 @@ export default function CheckoutView({
   onChangesFound,
   onPlaced,
 }: {
+  /** The Shop ID the order is sent to. */
+  slug: string;
   items: CartItem[];
   freeDeliveryAbove: number;
   /** True while the shop prices are being loaded again (after the cart changed). */
@@ -118,6 +121,7 @@ export default function CheckoutView({
     setBusy(true);
     try {
       const result = await placeOrder(
+        slug,
         items.map(({ product, qty }) => ({ product_id: product.id, quantity: qty, expected_price: product.price })),
         { ...details, phone: cleanPhone(details.phone) ?? details.phone },
       );

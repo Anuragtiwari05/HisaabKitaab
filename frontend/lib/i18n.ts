@@ -5,6 +5,9 @@
 // TypeScript checks that Hindi and Marathi have every key that English has.
 
 import { useSyncExternalStore } from "react";
+import * as entry from "./i18n-entry";
+import * as owner from "./i18n-owner";
+import * as products from "./i18n-products";
 
 export type Lang = "en" | "hi" | "mr";
 
@@ -474,6 +477,16 @@ const en = {
   "products.namesHelp": "Empty means the English name is shown in that language.",
   "products.aiOffer": "{name} was added. Make its picture with AI?",
   "products.aiNotNow": "Not now",
+  // ----- Photo credits page -----
+  "shop.photoCredits": "Photo credits",
+  "credits.title": "Photo credits",
+  "credits.intro": "Many product pictures come from Wikimedia Commons, the free picture library. Each picture is used under the licence shown, and its author is credited here.",
+  "credits.categories": "The category pictures were supplied by the shop owner.",
+  "credits.author": "Author",
+  "credits.license": "Licence",
+  "credits.source": "Source",
+  "credits.empty": "No credits to show yet.",
+  "credits.loadFailed": "The credits could not be loaded. Please try again.",
   "photo.ai": "Generate with AI",
   "photo.aiHelp": "Draws a picture in the same style as the other pictures. It costs about 3 cents.",
   "photo.aiBusy": "Drawing the picture, this takes up to a minute...",
@@ -481,6 +494,10 @@ const en = {
   "photo.errAiNoQuota": "AI pictures need a paid Gemini plan. This key is on the free plan. Turn on billing in Google AI Studio.",
   "photo.errAiBusy": "The AI is busy. Wait a minute and try again.",
   "photo.errAiFailed": "The AI could not make a picture this time. Please try again.",
+  // ----- Multi shop: the words of each area live in their own file -----
+  ...entry.en,
+  ...owner.en,
+  ...products.en,
 } as const;
 
 export type Key = keyof typeof en;
@@ -939,6 +956,16 @@ const hi: Dictionary = {
   "products.namesHelp": "खाली रखने पर उस भाषा में अंग्रेज़ी नाम दिखता है।",
   "products.aiOffer": "{name} जुड़ गया। इसकी तस्वीर AI से बनाएँ?",
   "products.aiNotNow": "अभी नहीं",
+  // ----- Photo credits page -----
+  "shop.photoCredits": "फोटो का श्रेय",
+  "credits.title": "फोटो का श्रेय",
+  "credits.intro": "कई सामान की तस्वीरें Wikimedia Commons से हैं, जो मुफ़्त तस्वीरों का संग्रह है। हर तस्वीर दिखाए गए लाइसेंस के तहत इस्तेमाल होती है और उसके लेखक का नाम यहाँ है।",
+  "credits.categories": "श्रेणियों की तस्वीरें दुकान के मालिक ने दी हैं।",
+  "credits.author": "लेखक",
+  "credits.license": "लाइसेंस",
+  "credits.source": "स्रोत",
+  "credits.empty": "अभी दिखाने के लिए कोई श्रेय नहीं है।",
+  "credits.loadFailed": "श्रेय सूची नहीं खुल सकी। फिर कोशिश करें।",
   "photo.ai": "AI से बनाएँ",
   "photo.aiHelp": "बाकी तस्वीरों जैसी शैली में तस्वीर बनाता है। इसमें लगभग 3 सेंट लगते हैं।",
   "photo.aiBusy": "तस्वीर बन रही है, इसमें एक मिनट तक लग सकता है...",
@@ -946,6 +973,9 @@ const hi: Dictionary = {
   "photo.errAiNoQuota": "AI तस्वीरों के लिए पैसे वाला Gemini प्लान चाहिए। यह कुंजी मुफ़्त प्लान पर है। Google AI Studio में बिलिंग चालू करें।",
   "photo.errAiBusy": "AI व्यस्त है। एक मिनट रुककर फिर कोशिश करें।",
   "photo.errAiFailed": "इस बार AI तस्वीर नहीं बना पाया। फिर कोशिश करें।",
+  ...entry.hi,
+  ...owner.hi,
+  ...products.hi,
 };
 
 const mr: Dictionary = {
@@ -1401,6 +1431,16 @@ const mr: Dictionary = {
   "products.namesHelp": "रिकामे ठेवल्यास त्या भाषेत इंग्रजी नाव दिसते.",
   "products.aiOffer": "{name} जोडले. त्याचे चित्र AI ने बनवायचे?",
   "products.aiNotNow": "आता नको",
+  // ----- Photo credits page -----
+  "shop.photoCredits": "फोटोचे श्रेय",
+  "credits.title": "फोटोचे श्रेय",
+  "credits.intro": "अनेक सामानांची चित्रे Wikimedia Commons वरून आहेत, जे मोफत चित्रांचे भांडार आहे. प्रत्येक चित्र दाखवलेल्या परवान्याखाली वापरले आहे आणि त्याच्या लेखकाचे नाव इथे दिले आहे.",
+  "credits.categories": "श्रेणींची चित्रे दुकानाच्या मालकाने दिली आहेत.",
+  "credits.author": "लेखक",
+  "credits.license": "परवाना",
+  "credits.source": "स्रोत",
+  "credits.empty": "अजून दाखवण्यासाठी कोणतेही श्रेय नाही.",
+  "credits.loadFailed": "श्रेय यादी उघडता आली नाही. पुन्हा प्रयत्न करा.",
   "photo.ai": "AI ने बनवा",
   "photo.aiHelp": "इतर चित्रांसारख्याच शैलीत चित्र बनवते. यासाठी सुमारे 3 सेंट लागतात.",
   "photo.aiBusy": "चित्र बनत आहे, यासाठी एक मिनिटापर्यंत लागू शकते...",
@@ -1408,6 +1448,9 @@ const mr: Dictionary = {
   "photo.errAiNoQuota": "AI चित्रांसाठी सशुल्क Gemini प्लॅन लागतो. ही की मोफत प्लॅनवर आहे. Google AI Studio मध्ये बिलिंग चालू करा.",
   "photo.errAiBusy": "AI व्यस्त आहे. एक मिनिट थांबून पुन्हा प्रयत्न करा.",
   "photo.errAiFailed": "यावेळी AI चित्र बनवू शकले नाही. पुन्हा प्रयत्न करा.",
+  ...entry.mr,
+  ...owner.mr,
+  ...products.mr,
 };
 
 const DICTIONARIES: Record<Lang, Dictionary> = { en, hi, mr };

@@ -1,10 +1,10 @@
 // page.tsx
-// Job of this file: the home page "/". It is the customer shop: anyone can
-// browse the items, fill a cart and send an order to the shop on WhatsApp.
-// The shopkeeper pages live under /admin/.
+// Job of this file: the home page "/". HisaabKitaab hosts many shops, so this page lets a
+// customer open a shop by its Shop ID (or jump to the shop used last) and lets a shop owner
+// log in or create a shop. Each shop's own page is /s/<shop id>/ (see app/s/page.tsx).
 
-import ShopView from "@/components/shop/ShopView";
+import EntryView from "@/components/entry/EntryView";
 
 export default function HomePage() {
-  return <ShopView />;
+  return <EntryView />;
 }

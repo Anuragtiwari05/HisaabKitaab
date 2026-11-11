@@ -197,7 +197,7 @@ export interface ShopCategory {
 
 /** Answer of GET /api/shop/catalogue. */
 export interface ShopCatalogue {
-  shop: { name: string };
+  shop: { slug: string; name: string };
   categories: ShopCategory[];
   /** True when some photo comes from Pexels (the footer then links to Pexels). */
   pexels_credit: boolean;
@@ -270,6 +270,37 @@ export interface PhotoInfo {
   image_url: string | null;
 }
 
+// ----- Shops and owners -----
+/** What a customer may know about a shop (GET /api/shops/{slug}). */
+export interface ShopInfo {
+  slug: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  free_delivery_above: number;
+}
+
+/** A shop as its owner sees it (the Settings page). The password hash never reaches the website. */
+export interface OwnerShop {
+  id: number;
+  slug: string;
+  name: string;
+  owner_name: string;
+  whatsapp_number: string;
+  address: string | null;
+  phone: string | null;
+  free_delivery_above: number;
+  overdue_days: number;
+  /** How many one-time recovery codes are still unused (only on the settings answers). */
+  recovery_codes_left?: number;
+}
+
+/** Answer of GET /api/admin/status: is this browser logged in, and as which shop. */
+export interface LoginStatus {
+  logged_in: boolean;
+  shop: { slug: string; name: string } | null;
+}
+
 export interface AdminProduct extends PhotoInfo {
   id: number;
   category_id: number;
@@ -278,7 +309,12 @@ export interface AdminProduct extends PhotoInfo {
   name_mr: string | null;
   price: number;
   unit: string;
+  /** The "in stock" switch the shopkeeper set. */
   is_available: boolean;
+  /** How many are in stock. null means the shopkeeper does not count this product. */
+  stock_quantity: number | null;
+  /** True when a counted stock has reached 0 (customers then see the product as out of stock). */
+  sold_out: boolean;
   keywords: string;
 }
 

@@ -17,8 +17,13 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
   Globe,
   ImageIcon as LucideImage,
+  KeyRound,
   LogOut,
   MessageCircle,
   Mic,
@@ -28,11 +33,14 @@ import {
   Phone,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   Search,
   SearchX,
   Sparkles,
   Send,
+  Settings,
+  Share2,
   ShoppingBasket,
   ShoppingCart,
   Sprout,
@@ -92,6 +100,14 @@ export const ClockIcon = make(Clock);
 export const TruckIcon = make(Truck);
 export const SproutIcon = make(Sprout);
 export const SparklesIcon = make(Sparkles);
+export const ShareIcon = make(Share2);
+export const SettingsIcon = make(Settings);
+export const QrIcon = make(QrCode);
+export const CopyIcon = make(Copy);
+export const DownloadIcon = make(Download);
+export const KeyIcon = make(KeyRound);
+export const EyeIcon = make(Eye);
+export const EyeOffIcon = make(EyeOff);
 
 /** The WhatsApp logo (drawn by hand, because lucide has no brand logos). */
 export function WhatsAppIcon(props: SVGProps<SVGSVGElement>) {

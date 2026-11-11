@@ -17,6 +17,9 @@ import type {
   Decision,
   KhataResult,
   FreePhoto,
+  LoginStatus,
+  OwnerShop,
+  ShopInfo,
   OrderCounts,
   OrderDetail,
   OrderLineRequest,
@@ -65,14 +68,17 @@ export type ErrorCode =
 /** An error that the screen can show in the shopkeeper's language. */
 export class ApiError extends Error {
   code: ErrorCode;
-  /** The text the backend sent (English). Only the invalid phone case uses it. */
+  /** The text the backend sent: an English sentence, or a short code such as "taken" or "wrong_credentials". */
   detail: string | null;
+  /** The form box the problem is about (owner forms send it with a 422), or null. */
+  field: string | null;
 
-  constructor(code: ErrorCode, detail: string | null = null) {
+  constructor(code: ErrorCode, detail: string | null = null, field: string | null = null) {
     super(code);
     this.name = "ApiError";
     this.code = code;
     this.detail = detail;
+    this.field = field;
   }
 }
 
@@ -98,18 +104,21 @@ function voiceCodeForStatus(status: number): ErrorCode {
   return codes[status] ?? "server";
 }
 
-/** Pulls the "detail" text out of a FastAPI error body, if there is one. */
-async function readErrorDetail(response: Response): Promise<string | null> {
+/** Pulls the "detail" text (and the form "field", if any) out of a FastAPI error body. */
+async function readErrorBody(response: Response): Promise<{ detail: string | null; field: string | null }> {
   try {
     const body = await response.json();
-    return typeof body?.detail === "string" ? body.detail : null;
+    return {
+      detail: typeof body?.detail === "string" ? body.detail : null,
+      field: typeof body?.field === "string" ? body.field : null,
+    };
   } catch {
-    return null;
+    return { detail: null, field: null };
   }
 }
 
 // What to do when the server says "not logged in". The admin frame (AdminShell)
-// sets this to its router, which sends the shopkeeper to the login page.
+// sets this to its router, which sends the shop owner to the owner login page.
 let onUnauthorized: (() => void) | null = null;
 
 /** Registers the function that opens the login page. Pass null to remove it. */
@@ -126,7 +135,7 @@ function goToLogin(): void {
  * The browser sends the login cookie with it (credentials: "include"). A 401 on
  * any shopkeeper call (except the login itself) sends the person to the login page.
  */
-async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -139,8 +148,11 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = DEFA
       signal: controller.signal,
     });
     if (!response.ok) {
-      if (response.status === 401 && path !== "/api/admin/login") goToLogin();
-      throw new ApiError(codeForStatus(response.status), await readErrorDetail(response));
+      // A 401 from the owner forms (login, recover, change password) only means "wrong details", not "logged out"
+      const isOwnerForm = path.startsWith("/api/owner/") || path === "/api/admin/password" || path === "/api/admin/recovery-codes";
+      if (response.status === 401 && !isOwnerForm) goToLogin();
+      const body = await readErrorBody(response);
+      throw new ApiError(codeForStatus(response.status), body.detail, body.field);
     }
     return (await response.json()) as T;
   } catch (error) {
@@ -300,32 +312,102 @@ export function updateAddress(customerId: number, address: string): Promise<{ id
 }
 
 // ======================================================================
-// Shopkeeper login
+// Shop owners: sign up, login, forgot password, settings
 // ======================================================================
-/** Checks the password. On success the browser keeps the login cookie. Wrong password: ApiError "unauthorized". */
-export function login(password: string): Promise<{ ok: boolean }> {
-  return request("/api/admin/login", { method: "POST", body: JSON.stringify({ password }) });
+/** The live check next to the Shop ID box. `reason` is "taken", "too_short", "too_long", "invalid" or "reserved". */
+export function checkShopId(shopId: string): Promise<{ available: boolean; reason: string | null }> {
+  return request(`/api/owner/check-id?shop_id=${encodeURIComponent(shopId)}`);
+}
+
+/** What the sign up form sends. */
+export interface SignupDetails {
+  shop_id: string;
+  shop_name: string;
+  owner_name: string;
+  whatsapp_number: string;
+  password: string;
+  address?: string;
+  phone?: string;
+}
+
+/**
+ * Creates the shop and logs the owner in (the browser keeps the cookie). The 8 recovery codes in
+ * the answer are shown ONCE. A wrong form box fails with ApiError code "server" and detail/field
+ * (422: a short reason code and the box), a taken Shop ID with code "conflict" (detail "taken").
+ */
+export function signup(details: SignupDetails): Promise<{ shop: OwnerShop; recovery_codes: string[] }> {
+  return request("/api/owner/signup", { method: "POST", body: JSON.stringify(details) });
+}
+
+/** Shop ID and password. Wrong details: ApiError "unauthorized" (detail "wrong_credentials"). Too many tries: "busy". */
+export function login(shopId: string, password: string): Promise<{ shop: { slug: string; name: string } }> {
+  return request("/api/owner/login", { method: "POST", body: JSON.stringify({ shop_id: shopId, password }) });
 }
 
 export function logout(): Promise<{ ok: boolean }> {
-  return request("/api/admin/logout", { method: "POST" });
+  return request("/api/owner/logout", { method: "POST" });
 }
 
-/** Asks (without an error when not logged in) whether this browser is logged in. */
-export function getLoginStatus(): Promise<{ logged_in: boolean }> {
+/** Forgot password: an unused recovery code sets a new password and logs the owner in. Wrong code: "unauthorized". */
+export function recoverPassword(shopId: string, recoveryCode: string, newPassword: string): Promise<{ ok: boolean; codes_left: number }> {
+  return request("/api/owner/recover", {
+    method: "POST",
+    body: JSON.stringify({ shop_id: shopId, recovery_code: recoveryCode, new_password: newPassword }),
+  });
+}
+
+/** Asks (without an error when not logged in) whether this browser is logged in, and as which shop. */
+export function getLoginStatus(): Promise<LoginStatus> {
   return request("/api/admin/status");
 }
 
-/** Succeeds when the shopkeeper is logged in. Otherwise the person is sent to the login page. */
-export function checkSession(): Promise<{ ok: boolean }> {
+/** Succeeds when the owner is logged in. Otherwise the person is sent to the login page. */
+export function checkSession(): Promise<{ ok: boolean; shop: { slug: string; name: string } }> {
   return request("/api/admin/session");
+}
+
+/** The shop's settings and how many recovery codes are left. */
+export function getShopSettings(): Promise<OwnerShop> {
+  return request("/api/admin/shop");
+}
+
+/** Saves the settings boxes that are given. The Shop ID cannot be changed. */
+export function saveShopSettings(changes: {
+  name?: string;
+  owner_name?: string;
+  whatsapp_number?: string;
+  address?: string;
+  phone?: string;
+  free_delivery_above?: number;
+  overdue_days?: number;
+}): Promise<OwnerShop> {
+  return request("/api/admin/shop", { method: "PATCH", body: JSON.stringify(changes) });
+}
+
+/** Wrong current password: ApiError "unauthorized". */
+export function changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }> {
+  return request("/api/admin/password", {
+    method: "POST",
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+}
+
+/** Makes 8 new recovery codes (the old ones stop working). The password is asked again. */
+export function newRecoveryCodes(password: string): Promise<{ recovery_codes: string[] }> {
+  return request("/api/admin/recovery-codes", { method: "POST", body: JSON.stringify({ password }) });
 }
 
 // ======================================================================
 // The customer shop (public)
 // ======================================================================
-export function getShopCatalogue(): Promise<ShopCatalogue> {
-  return request<ShopCatalogue>("/api/shop/catalogue");
+/** A shop's public details. A Shop ID that does not exist fails with ApiError "notFound". */
+export function getShopInfo(slug: string): Promise<ShopInfo> {
+  return request<ShopInfo>(`/api/shops/${encodeURIComponent(slug)}`);
+}
+
+/** The catalogue of the shop with this Shop ID. A Shop ID that does not exist fails with ApiError "notFound". */
+export function getShopCatalogue(slug: string): Promise<ShopCatalogue> {
+  return request<ShopCatalogue>(`/api/shops/${encodeURIComponent(slug)}/catalogue`);
 }
 
 /**
@@ -334,11 +416,11 @@ export function getShopCatalogue(): Promise<ShopCatalogue> {
  * ok, changed (an item is gone or its price changed), invalid (a wrong field) or
  * limited (too many orders). Only network problems and server errors throw.
  */
-export async function placeOrder(items: OrderLineRequest[], details: CheckoutDetails): Promise<PlaceOrderResult> {
+export async function placeOrder(slug: string, items: OrderLineRequest[], details: CheckoutDetails): Promise<PlaceOrderResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
   try {
-    const response = await fetch(`${API_BASE}/api/orders`, {
+    const response = await fetch(`${API_BASE}/api/shops/${encodeURIComponent(slug)}/orders`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items, ...details }),
@@ -391,13 +473,29 @@ export function deleteCategory(id: number): Promise<{ ok: boolean }> {
   return request(`/api/admin/categories/${id}`, { method: "DELETE" });
 }
 
-export function addProduct(product: { category_id: number; name: string; price: number; unit: string }): Promise<AdminProduct> {
+export function addProduct(product: {
+  category_id: number;
+  name: string;
+  price: number;
+  unit: string;
+  stock_quantity?: number | null;
+}): Promise<AdminProduct> {
   return request("/api/admin/products", { method: "POST", body: JSON.stringify(product) });
 }
 
 export function updateProduct(
   id: number,
-  changes: { name?: string; name_hi?: string; name_mr?: string; price?: number; unit?: string; is_available?: boolean },
+  changes: {
+    name?: string;
+    name_hi?: string;
+    name_mr?: string;
+    price?: number;
+    unit?: string;
+    is_available?: boolean;
+    category_id?: number;
+    /** A number sets the stock; null stops counting the stock of this product. */
+    stock_quantity?: number | null;
+  },
 ): Promise<AdminProduct> {
   return request(`/api/admin/products/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
 }
