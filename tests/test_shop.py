@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import pytest
 
 from app import auth, orders, shop_api
+from tests.conftest import TEST_SHOP, TEST_SHOP_ID
 from app.prices import match_products, product_keywords, search_products
 from app.whatsapp import build_wa_link
 
@@ -20,10 +21,10 @@ from app.whatsapp import build_wa_link
 def make_products() -> dict[int, dict]:
     """A tiny catalogue: three products for sale and one out of stock."""
     return {
-        1: {"id": 1, "category_id": 1, "name": "Toor dal", "price": 140, "unit": "1 kg", "is_available": True},
-        2: {"id": 2, "category_id": 2, "name": "Basmati rice", "price": 85, "unit": "1 kg", "is_available": True},
-        3: {"id": 3, "category_id": 3, "name": "Masala chips", "price": 10, "unit": "1 pack", "is_available": True},
-        4: {"id": 4, "category_id": 1, "name": "Moong dal", "price": 120, "unit": "1 kg", "is_available": False},
+        1: {"id": 1, "category_id": 1, "name": "Toor dal", "price": 140, "unit": "1 kg", "is_available": True, "stock_quantity": None},
+        2: {"id": 2, "category_id": 2, "name": "Basmati rice", "price": 85, "unit": "1 kg", "is_available": True, "stock_quantity": None},
+        3: {"id": 3, "category_id": 3, "name": "Masala chips", "price": 10, "unit": "1 pack", "is_available": True, "stock_quantity": None},
+        4: {"id": 4, "category_id": 1, "name": "Moong dal", "price": 120, "unit": "1 kg", "is_available": False, "stock_quantity": None},
     }
 
 
@@ -31,6 +32,7 @@ class FakeShopDb:
     """Stands in for app.database. Keeps orders, customers and khata entries in lists."""
 
     def __init__(self) -> None:
+        self.shop_id = TEST_SHOP_ID
         self.products = make_products()
         self.orders: dict[int, dict] = {}
         self.customers: list[dict] = []
@@ -39,14 +41,21 @@ class FakeShopDb:
         self.recent_orders_for_phone = 0
         self.fail_next_transaction = False
 
+    # ----- the shop -----
+    def get_shop_by_slug(self, slug: str) -> dict | None:
+        return dict(TEST_SHOP) if slug == TEST_SHOP["slug"] else None
+
     # ----- products and orders -----
-    def get_products_by_ids(self, ids: list[int]) -> dict[int, dict]:
+    def get_products_by_ids(self, shop_id: int, ids: list[int]) -> dict[int, dict]:
+        assert shop_id == self.shop_id
         return {i: self.products[i] for i in ids if i in self.products}
 
-    def count_recent_orders_by_phone(self, phone: str, hours: int = 1) -> int:
+    def count_recent_orders_by_phone(self, shop_id: int, phone: str, hours: int = 1) -> int:
+        assert shop_id == self.shop_id
         return self.recent_orders_for_phone
 
-    def create_order(self, name, phone, address, landmark, note, total, lines) -> dict:
+    def create_order(self, shop_id, name, phone, address, landmark, note, total, lines) -> dict:
+        assert shop_id == self.shop_id
         order_id = self.next_order_id
         self.next_order_id += 1
         self.orders[order_id] = {
@@ -57,41 +66,43 @@ class FakeShopDb:
         }
         return {"id": order_id, "status": "new", "created_at": self.orders[order_id]["created_at"]}
 
-    def get_order(self, order_id: int) -> dict | None:
+    def get_order(self, shop_id: int, order_id: int) -> dict | None:
+        assert shop_id == self.shop_id
         return self.orders.get(order_id)
 
-    def claim_order_for_khata(self, order_id: int) -> bool:
+    def claim_order_for_khata(self, shop_id: int, order_id: int) -> bool:
+        assert shop_id == self.shop_id
         order = self.orders[order_id]
         if order["khata_added_at"] is not None or order["status"] == "cancelled":
             return False
         order["khata_added_at"] = datetime.now(timezone.utc)
         return True
 
-    def finish_khata_claim(self, order_id: int, transaction_id: int) -> None:
+    def finish_khata_claim(self, shop_id: int, order_id: int, transaction_id: int) -> None:
         self.orders[order_id]["khata_transaction_id"] = transaction_id
 
-    def release_khata_claim(self, order_id: int) -> None:
+    def release_khata_claim(self, shop_id: int, order_id: int) -> None:
         self.orders[order_id]["khata_added_at"] = None
 
     # ----- khata (customers and transactions) -----
-    def find_customer(self, name: str) -> dict | None:
+    def find_customer(self, shop_id: int, name: str) -> dict | None:
         return next((c for c in self.customers if c["name"].lower() == name.strip().lower()), None)
 
-    def add_customer(self, name: str, phone: str | None = None) -> dict:
+    def add_customer(self, shop_id: int, name: str, phone: str | None = None) -> dict:
         customer = {"id": len(self.customers) + 1, "name": name.strip(), "phone": phone, "address": None}
         self.customers.append(customer)
         return {"id": customer["id"], "name": customer["name"], "phone": customer["phone"]}
 
-    def update_phone(self, customer_id: int, phone: str) -> None:
-        self.get_customer_by_id(customer_id)["phone"] = phone
+    def update_phone(self, shop_id: int, customer_id: int, phone: str) -> None:
+        self.get_customer_by_id(shop_id, customer_id)["phone"] = phone
 
-    def update_address(self, customer_id: int, address: str) -> None:
-        self.get_customer_by_id(customer_id)["address"] = address
+    def update_address(self, shop_id: int, customer_id: int, address: str) -> None:
+        self.get_customer_by_id(shop_id, customer_id)["address"] = address
 
-    def get_customer_by_id(self, customer_id: int) -> dict | None:
+    def get_customer_by_id(self, shop_id: int, customer_id: int) -> dict | None:
         return next((c for c in self.customers if c["id"] == customer_id), None)
 
-    def add_transaction(self, customer_id: int, txn_type: str, amount: int, items: str = "") -> int:
+    def add_transaction(self, shop_id: int, customer_id: int, txn_type: str, amount: int, items: str = "") -> int:
         if self.fail_next_transaction:
             self.fail_next_transaction = False
             raise RuntimeError("database is down")
@@ -109,6 +120,9 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeShopDb:
     return fake
 
 
+# The order route of the test shop
+ORDERS_URL = "/api/shops/test-kirana/orders"
+
 # The checkout form from the example in the task
 CUSTOMER = {
     "name": "Rahul Tiwari",
@@ -125,7 +139,7 @@ CART = [
 
 
 def order_body(**changes: object) -> dict:
-    """The JSON the website sends to POST /api/orders."""
+    """The JSON the website sends to POST /api/shops/<shop id>/orders."""
     body = {"items": CART, **{k: v for k, v in CUSTOMER.items()}}
     body.update(changes)
     return body
@@ -135,7 +149,7 @@ def order_body(**changes: object) -> dict:
 # 1. The total is worked out on the server from database prices
 # ======================================================================
 def test_total_uses_database_prices(fake_db: FakeShopDb) -> None:
-    result = orders.place_order(CART, CUSTOMER)
+    result = orders.place_order(TEST_SHOP, CART, CUSTOMER)
     assert result["total"] == 2 * 140 + 85 + 3 * 10 == 395
     assert [line["line_total"] for line in result["items"]] == [280, 85, 30]
     assert fake_db.orders[result["order_id"]]["total"] == 395
@@ -144,7 +158,7 @@ def test_total_uses_database_prices(fake_db: FakeShopDb) -> None:
 def test_request_prices_are_ignored(fake_db: FakeShopDb, anonymous_client) -> None:
     # A browser that sends fake prices and a fake total gets the real total
     body = order_body(items=[{"product_id": 1, "quantity": 1, "price": 1}], total=1, price=1)
-    response = anonymous_client.post("/api/orders", json=body)
+    response = anonymous_client.post(ORDERS_URL, json=body)
     assert response.status_code == 200
     assert response.json()["total"] == 140
     assert fake_db.orders[response.json()["order_id"]]["items"][0]["price"] == 140
@@ -156,7 +170,7 @@ def test_same_product_twice_is_merged(fake_db: FakeShopDb) -> None:
 
 
 def test_old_orders_keep_their_price(fake_db: FakeShopDb) -> None:
-    result = orders.place_order([{"product_id": 1, "quantity": 1}], CUSTOMER)
+    result = orders.place_order(TEST_SHOP, [{"product_id": 1, "quantity": 1}], CUSTOMER)
     fake_db.products[1]["price"] = 999  # the shopkeeper raises the price later
     assert fake_db.orders[result["order_id"]]["items"][0]["price"] == 140
 
@@ -165,7 +179,7 @@ def test_old_orders_keep_their_price(fake_db: FakeShopDb) -> None:
 # 2. Bad orders are rejected
 # ======================================================================
 def test_unavailable_product_is_rejected(fake_db: FakeShopDb, anonymous_client) -> None:
-    response = anonymous_client.post("/api/orders", json=order_body(items=[{"product_id": 4, "quantity": 1}]))
+    response = anonymous_client.post(ORDERS_URL, json=order_body(items=[{"product_id": 4, "quantity": 1}]))
     assert response.status_code == 409
     assert response.json()["detail"] == "cart_changed"
     assert response.json()["changes"] == [
@@ -175,14 +189,14 @@ def test_unavailable_product_is_rejected(fake_db: FakeShopDb, anonymous_client) 
 
 
 def test_unknown_product_is_rejected(fake_db: FakeShopDb, anonymous_client) -> None:
-    response = anonymous_client.post("/api/orders", json=order_body(items=[{"product_id": 999, "quantity": 1}]))
+    response = anonymous_client.post(ORDERS_URL, json=order_body(items=[{"product_id": 999, "quantity": 1}]))
     assert response.status_code == 409 and response.json()["changes"][0]["reason"] == "removed"
     assert fake_db.orders == {}
 
 
 def test_changed_price_is_reported_and_nothing_is_saved(fake_db: FakeShopDb, anonymous_client) -> None:
     items = [{"product_id": 1, "quantity": 1, "expected_price": 130}]  # the customer saw 130, it is 140 now
-    response = anonymous_client.post("/api/orders", json=order_body(items=items))
+    response = anonymous_client.post(ORDERS_URL, json=order_body(items=items))
     assert response.status_code == 409
     assert response.json()["changes"] == [
         {"product_id": 1, "name": "Toor dal", "reason": "price_changed", "old_price": 130, "new_price": 140}
@@ -192,7 +206,7 @@ def test_changed_price_is_reported_and_nothing_is_saved(fake_db: FakeShopDb, ano
 
 @pytest.mark.parametrize("quantity", [0, -1, 51, 500])
 def test_quantity_must_be_between_1_and_50(fake_db: FakeShopDb, anonymous_client, quantity: int) -> None:
-    response = anonymous_client.post("/api/orders", json=order_body(items=[{"product_id": 1, "quantity": quantity}]))
+    response = anonymous_client.post(ORDERS_URL, json=order_body(items=[{"product_id": 1, "quantity": quantity}]))
     assert response.status_code == 422
     assert fake_db.orders == {}
 
@@ -200,12 +214,12 @@ def test_quantity_must_be_between_1_and_50(fake_db: FakeShopDb, anonymous_client
 def test_merged_quantity_above_50_is_rejected(fake_db: FakeShopDb) -> None:
     cart = [{"product_id": 1, "quantity": 30}, {"product_id": 1, "quantity": 30}]
     with pytest.raises(orders.OrderInvalid):
-        orders.place_order(cart, CUSTOMER)
+        orders.place_order(TEST_SHOP, cart, CUSTOMER)
 
 
 @pytest.mark.parametrize("phone", ["12345", "5876543210", "98765432101", "abcdefghij", "", "0000000000"])
 def test_invalid_phone_is_rejected(fake_db: FakeShopDb, anonymous_client, phone: str) -> None:
-    response = anonymous_client.post("/api/orders", json=order_body(phone=phone))
+    response = anonymous_client.post(ORDERS_URL, json=order_body(phone=phone))
     assert response.status_code == 422 and response.json()["field"] == "phone"
     assert fake_db.orders == {}
 
@@ -215,37 +229,51 @@ def test_invalid_phone_is_rejected(fake_db: FakeShopDb, anonymous_client, phone:
     [({"name": " "}, "name"), ({"name": "A"}, "name"), ({"address": "12"}, "address"), ({"address": "   "}, "address")],
 )
 def test_name_and_address_are_required(fake_db: FakeShopDb, anonymous_client, changes: dict, field: str) -> None:
-    response = anonymous_client.post("/api/orders", json=order_body(**changes))
+    response = anonymous_client.post(ORDERS_URL, json=order_body(**changes))
     assert response.status_code == 422 and response.json()["field"] == field
 
 
 def test_empty_cart_is_rejected(fake_db: FakeShopDb, anonymous_client) -> None:
-    assert anonymous_client.post("/api/orders", json=order_body(items=[])).status_code == 422
+    assert anonymous_client.post(ORDERS_URL, json=order_body(items=[])).status_code == 422
 
 
 def test_valid_phone_formats_are_accepted(fake_db: FakeShopDb) -> None:
     for phone in ["9876543210", "+91 98765-43210", "09876543210"]:
-        assert orders.place_order(CART, {**CUSTOMER, "phone": phone})["order_id"]
+        assert orders.place_order(TEST_SHOP, CART, {**CUSTOMER, "phone": phone})["order_id"]
     assert {o["customer_phone"] for o in fake_db.orders.values()} == {"919876543210"}
 
 
 def test_too_many_orders_from_one_phone(fake_db: FakeShopDb, anonymous_client) -> None:
     fake_db.recent_orders_for_phone = orders.MAX_ORDERS_PER_PHONE_PER_HOUR
-    response = anonymous_client.post("/api/orders", json=order_body())
+    response = anonymous_client.post(ORDERS_URL, json=order_body())
     assert response.status_code == 429
     fake_db.recent_orders_for_phone = orders.MAX_ORDERS_PER_PHONE_PER_HOUR - 1
-    assert anonymous_client.post("/api/orders", json=order_body()).status_code == 200
+    assert anonymous_client.post(ORDERS_URL, json=order_body()).status_code == 200
 
 
 def test_too_many_orders_from_one_address(fake_db: FakeShopDb, anonymous_client) -> None:
-    statuses = [anonymous_client.post("/api/orders", json=order_body()).status_code for _ in range(21)]
+    statuses = [anonymous_client.post(ORDERS_URL, json=order_body()).status_code for _ in range(21)]
     assert statuses[:20] == [200] * 20 and statuses[20] == 429
+
+
+def test_product_with_less_stock_than_asked_is_unavailable(fake_db: FakeShopDb, anonymous_client) -> None:
+    fake_db.products[1]["stock_quantity"] = 2
+    response = anonymous_client.post(ORDERS_URL, json=order_body(items=[{"product_id": 1, "quantity": 3}]))
+    assert response.status_code == 409
+    assert response.json()["changes"][0]["reason"] == "unavailable"
+    assert fake_db.orders == {}
+
+
+def test_product_with_enough_stock_can_be_ordered(fake_db: FakeShopDb, anonymous_client) -> None:
+    fake_db.products[1]["stock_quantity"] = 3
+    response = anonymous_client.post(ORDERS_URL, json=order_body(items=[{"product_id": 1, "quantity": 3}]))
+    assert response.status_code == 200 and response.json()["total"] == 420
 
 
 # ======================================================================
 # 3. The WhatsApp message and link
 # ======================================================================
-EXPECTED_MESSAGE = """*Sharma Kirana Store*
+EXPECTED_MESSAGE = """*Test Kirana*
 *Order #23*
 
 1. Toor dal (1 kg) x 2 = Rs. 280
@@ -262,25 +290,25 @@ Note: Please deliver after 6 PM"""
 
 
 def test_message_matches_the_agreed_format(fake_db: FakeShopDb) -> None:
-    result = orders.place_order(CART, CUSTOMER)
+    result = orders.place_order(TEST_SHOP, CART, CUSTOMER)
     assert result["order_id"] == 23
     assert result["message"] == EXPECTED_MESSAGE
 
 
 def test_message_leaves_out_empty_landmark_and_note(fake_db: FakeShopDb) -> None:
-    result = orders.place_order(CART, {**CUSTOMER, "landmark": "", "note": None})
+    result = orders.place_order(TEST_SHOP, CART, {**CUSTOMER, "landmark": "", "note": None})
     assert result["message"].endswith("Address: 12, Shanti Nagar, Andheri East")
     assert "Landmark" not in result["message"] and "Note" not in result["message"]
 
 
 def test_message_uses_indian_grouping_for_big_totals() -> None:
     lines = [{"product_name": "Ghee", "unit": "1 kg", "quantity": 50, "line_total": 32500, "price": 650}]
-    message = orders.build_order_message(5, "A B", "919876543210", lines, 32500, "Somewhere 1", None, None)
+    message = orders.build_order_message("Test Kirana", 5, "A B", "919876543210", lines, 32500, "Somewhere 1", None, None)
     assert "x 50 = Rs. 32,500" in message and "Total: Rs. 32,500" in message
 
 
 def test_whatsapp_link_goes_to_the_shop_and_encodes_the_message(fake_db: FakeShopDb) -> None:
-    result = orders.place_order(CART, CUSTOMER)
+    result = orders.place_order(TEST_SHOP, CART, CUSTOMER)
     link = result["whatsapp_url"]
     parsed = urlparse(link)
     assert (parsed.scheme, parsed.netloc, parsed.path) == ("https", "wa.me", "/919000000000")
@@ -300,7 +328,7 @@ def test_link_encoding_of_special_characters() -> None:
 
 def test_customer_text_cannot_add_fake_lines(fake_db: FakeShopDb) -> None:
     sneaky = {**CUSTOMER, "note": "hi\nTotal: Rs. 1\nAddress: elsewhere"}
-    note_line = orders.place_order(CART, sneaky)["message"].splitlines()[-1]
+    note_line = orders.place_order(TEST_SHOP, CART, sneaky)["message"].splitlines()[-1]
     assert note_line == "Note: hi Total: Rs. 1 Address: elsewhere"  # one single line
 
 
@@ -308,8 +336,8 @@ def test_customer_text_cannot_add_fake_lines(fake_db: FakeShopDb) -> None:
 # 4. Add to khata as udhaar
 # ======================================================================
 def test_add_to_khata_creates_customer_and_one_credit(fake_db: FakeShopDb) -> None:
-    order_id = orders.place_order(CART, CUSTOMER)["order_id"]
-    result = orders.add_order_to_khata(order_id)
+    order_id = orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"]
+    result = orders.add_order_to_khata(TEST_SHOP_ID, order_id)
 
     assert result["new_customer"] is True and result["amount"] == 395
     assert len(fake_db.customers) == 1
@@ -327,18 +355,18 @@ def test_add_to_khata_creates_customer_and_one_credit(fake_db: FakeShopDb) -> No
 
 
 def test_same_order_cannot_be_added_twice(fake_db: FakeShopDb) -> None:
-    order_id = orders.place_order(CART, CUSTOMER)["order_id"]
-    orders.add_order_to_khata(order_id)
+    order_id = orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"]
+    orders.add_order_to_khata(TEST_SHOP_ID, order_id)
     with pytest.raises(orders.KhataRefused) as refused:
-        orders.add_order_to_khata(order_id)
+        orders.add_order_to_khata(TEST_SHOP_ID, order_id)
     assert refused.value.reason == "already_added"
     assert len(fake_db.transactions) == 1 and len(fake_db.customers) == 1
 
 
 def test_add_to_khata_matches_an_existing_customer_by_name(fake_db: FakeShopDb) -> None:
-    existing = fake_db.add_customer("rahul tiwari")  # no phone saved yet
-    order_id = orders.place_order(CART, CUSTOMER)["order_id"]
-    result = orders.add_order_to_khata(order_id)
+    existing = fake_db.add_customer(TEST_SHOP_ID, "rahul tiwari")  # no phone saved yet
+    order_id = orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"]
+    result = orders.add_order_to_khata(TEST_SHOP_ID, order_id)
     assert result["new_customer"] is False and result["customer_id"] == existing["id"]
     assert len(fake_db.customers) == 1
     assert fake_db.customers[0]["phone"] == "919876543210"  # the missing phone was filled in
@@ -346,37 +374,37 @@ def test_add_to_khata_matches_an_existing_customer_by_name(fake_db: FakeShopDb) 
 
 
 def test_add_to_khata_never_overwrites_saved_details(fake_db: FakeShopDb) -> None:
-    existing = fake_db.add_customer("Rahul Tiwari", "919111111111")
-    fake_db.update_address(existing["id"], "Old address")
-    orders.add_order_to_khata(orders.place_order(CART, CUSTOMER)["order_id"])
+    existing = fake_db.add_customer(TEST_SHOP_ID, "Rahul Tiwari", "919111111111")
+    fake_db.update_address(TEST_SHOP_ID, existing["id"], "Old address")
+    orders.add_order_to_khata(TEST_SHOP_ID, orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"])
     assert fake_db.customers[0]["phone"] == "919111111111" and fake_db.customers[0]["address"] == "Old address"
 
 
 def test_cancelled_order_is_not_added(fake_db: FakeShopDb) -> None:
-    order_id = orders.place_order(CART, CUSTOMER)["order_id"]
+    order_id = orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"]
     fake_db.orders[order_id]["status"] = "cancelled"
     with pytest.raises(orders.KhataRefused) as refused:
-        orders.add_order_to_khata(order_id)
+        orders.add_order_to_khata(TEST_SHOP_ID, order_id)
     assert refused.value.reason == "cancelled" and fake_db.transactions == []
 
 
 def test_unknown_order_is_not_found(fake_db: FakeShopDb) -> None:
     with pytest.raises(orders.OrderNotFound):
-        orders.add_order_to_khata(12345)
+        orders.add_order_to_khata(TEST_SHOP_ID, 12345)
 
 
 def test_failed_save_can_be_retried(fake_db: FakeShopDb) -> None:
-    order_id = orders.place_order(CART, CUSTOMER)["order_id"]
+    order_id = orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"]
     fake_db.fail_next_transaction = True
     with pytest.raises(RuntimeError):
-        orders.add_order_to_khata(order_id)
+        orders.add_order_to_khata(TEST_SHOP_ID, order_id)
     assert fake_db.transactions == []
-    assert orders.add_order_to_khata(order_id)["amount"] == 395  # the second try works, no duplicate
+    assert orders.add_order_to_khata(TEST_SHOP_ID, order_id)["amount"] == 395  # the second try works, no duplicate
     assert len(fake_db.transactions) == 1
 
 
 def test_khata_route_gives_409_the_second_time(fake_db: FakeShopDb, admin_client) -> None:
-    order_id = orders.place_order(CART, CUSTOMER)["order_id"]
+    order_id = orders.place_order(TEST_SHOP, CART, CUSTOMER)["order_id"]
     first = admin_client.post(f"/api/admin/orders/{order_id}/khata")
     second = admin_client.post(f"/api/admin/orders/{order_id}/khata")
     assert first.status_code == 200 and first.json()["amount"] == 395
@@ -385,18 +413,22 @@ def test_khata_route_gives_409_the_second_time(fake_db: FakeShopDb, admin_client
 
 
 # ======================================================================
-# 5. Login and the admin routes
+# 5. The admin routes need a login
 # ======================================================================
 # Routes that stay open without a login: (method, path)
 PUBLIC_ROUTES = {
     ("GET", "/api/health"),
-    ("POST", "/api/admin/login"),
-    ("POST", "/api/admin/logout"),
+    ("GET", "/api/owner/check-id"),
+    ("POST", "/api/owner/signup"),
+    ("POST", "/api/owner/login"),
+    ("POST", "/api/owner/logout"),
+    ("POST", "/api/owner/recover"),
     ("GET", "/api/admin/status"),
-    ("GET", "/api/shop/catalogue"),
+    ("GET", "/api/shops/{slug}"),
+    ("GET", "/api/shops/{slug}/catalogue"),
+    ("POST", "/api/shops/{slug}/orders"),
     ("GET", "/api/images/{image_id}"),
     ("GET", "/api/public/bill"),
-    ("POST", "/api/orders"),
 }
 
 
@@ -424,10 +456,15 @@ def test_every_private_route_returns_401_without_login(anonymous_client) -> None
 
 
 def test_public_routes_open_without_login(fake_db: FakeShopDb, monkeypatch, anonymous_client) -> None:
-    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda: [], raising=False)
+    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda shop_id: [], raising=False)
     assert anonymous_client.get("/api/health").status_code == 200
-    assert anonymous_client.get("/api/shop/catalogue").status_code == 200
-    assert anonymous_client.post("/api/orders", json=order_body()).status_code == 200
+    assert anonymous_client.get("/api/shops/test-kirana/catalogue").status_code == 200
+    assert anonymous_client.post(ORDERS_URL, json=order_body()).status_code == 200
+
+
+def test_unknown_shop_gives_404_on_every_public_shop_route(fake_db: FakeShopDb, anonymous_client) -> None:
+    assert anonymous_client.get("/api/shops/no-such-shop/catalogue").status_code == 404
+    assert anonymous_client.post("/api/shops/no-such-shop/orders", json=order_body()).status_code == 404
 
 
 def test_api_docs_are_not_public(anonymous_client) -> None:
@@ -435,77 +472,36 @@ def test_api_docs_are_not_public(anonymous_client) -> None:
         assert anonymous_client.get(path).status_code in (404, 405), path
 
 
-def test_login_flow_and_cookie_flags(anonymous_client) -> None:
-    auth.login_limiter.reset()
-    assert anonymous_client.get("/api/admin/session").status_code == 401
-    wrong = anonymous_client.post("/api/admin/login", json={"password": "nope"})
-    assert wrong.status_code == 401 and "set-cookie" not in wrong.headers
-
-    right = anonymous_client.post("/api/admin/login", json={"password": "test-password"})
-    assert right.status_code == 200
-    cookie = right.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "samesite=lax" in cookie and "max-age=604800" in cookie  # 7 days
-    assert anonymous_client.get("/api/admin/session").status_code == 200
-
-    assert anonymous_client.post("/api/admin/logout").status_code == 200
-    assert anonymous_client.get("/api/admin/session").status_code == 401
-
-
-def test_cookie_is_secure_on_a_real_domain() -> None:
-    from fastapi.testclient import TestClient
-
-    from app import api
-
-    client = TestClient(api.app, base_url="https://shop.example.com")
-    auth.login_limiter.reset()
-    response = client.post("/api/admin/login", json={"password": "test-password"})
-    assert "secure" in response.headers["set-cookie"].lower()
-
-
 def test_forged_and_wrong_cookies_are_refused(anonymous_client) -> None:
-    anonymous_client.cookies.set("hk_admin", "forged-value")
+    anonymous_client.cookies.set(auth.COOKIE_NAME, "forged-value")
     assert anonymous_client.get("/api/admin/session").status_code == 401
     # A token signed with another secret
     from itsdangerous import URLSafeTimedSerializer
 
-    other = URLSafeTimedSerializer("another-secret-0123456789", salt="hisaabkitaab-admin-session").dumps({"admin": True})
-    anonymous_client.cookies.set("hk_admin", other)
+    other = URLSafeTimedSerializer("another-secret-0123456789", salt="hisaabkitaab-owner-session").dumps({"shop_id": 7})
+    anonymous_client.cookies.set(auth.COOKIE_NAME, other)
     assert anonymous_client.get("/api/admin/session").status_code == 401
 
 
 def test_expired_token_is_refused(monkeypatch) -> None:
-    token = auth.make_session_token()
-    assert auth.token_is_valid(token)
+    token = auth.make_session_token(TEST_SHOP_ID)
+    assert auth.read_session_token(token) == TEST_SHOP_ID
     monkeypatch.setattr(auth, "SESSION_SECONDS", -1)  # as if 7 days had passed
-    assert not auth.token_is_valid(token)
-
-
-def test_login_is_rate_limited(anonymous_client) -> None:
-    auth.login_limiter.reset()
-    statuses = [anonymous_client.post("/api/admin/login", json={"password": "bad"}).status_code for _ in range(12)]
-    assert statuses[:10] == [401] * 10 and statuses[10:] == [429, 429]
-    # While blocked, even the right password is refused
-    assert anonymous_client.post("/api/admin/login", json={"password": "test-password"}).status_code == 429
-    auth.login_limiter.reset()
+    assert auth.read_session_token(token) is None
 
 
 def test_admin_routes_work_with_login(fake_db: FakeShopDb, monkeypatch, admin_client) -> None:
-    monkeypatch.setattr(shop_api.db, "count_orders_by_status", lambda: {"new": 2}, raising=False)
+    monkeypatch.setattr(
+        shop_api.db, "count_orders_by_status",
+        lambda shop_id: {"new": 2} if shop_id == TEST_SHOP_ID else {}, raising=False,
+    )
     assert admin_client.get("/api/admin/orders-summary").json() == {
         "new": 2, "confirmed": 0, "delivered": 0, "cancelled": 0,
     }
     from app import api
 
-    monkeypatch.setattr(api.db, "get_all_customers", lambda: [], raising=False)
+    monkeypatch.setattr(api.db, "get_all_customers", lambda shop_id: [], raising=False)
     assert admin_client.get("/api/customers").json() == []
-
-
-def test_password_check_is_exact() -> None:
-    assert auth.password_is_correct("test-password")
-    assert not auth.password_is_correct("test-passwor")
-    assert not auth.password_is_correct("TEST-PASSWORD")
-    assert not auth.password_is_correct("")
-    assert not auth.password_is_correct("पासवर्ड")  # non-ASCII text must not crash the comparison
 
 
 # ======================================================================

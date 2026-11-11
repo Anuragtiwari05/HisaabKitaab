@@ -3,7 +3,8 @@
 # It runs ONLY the understand and extract_entries steps on every message in
 # test_messages.py, compares the results with what we expect, and prints
 # the accuracy per category plus every failure.
-# It never writes to the database.
+# It never touches the database: the shop prices come from the starter catalogue, and the
+# fake EVAL_SHOP_ID below only fills the shop_id that every step expects (nothing reads it).
 #
 # Run:  python -m evals.evaluate
 
@@ -34,7 +35,8 @@ def starter_products() -> list[dict]:
     ]
 
 
-nodes.load_shop_products = starter_products
+EVAL_SHOP_ID = 0  # not a real shop; load_shop_products is replaced below, so no row is ever read
+nodes.load_shop_products = lambda shop_id: starter_products()
 
 PAUSE_BETWEEN_CASES_SECONDS = 6   # about 2 model calls per case, so roughly 20 per minute at worst
 WAIT_ON_LIMIT_SECONDS = 35        # Gemini tells us to retry after about 30 seconds
@@ -65,7 +67,7 @@ def entries_match(expected: list[dict], actual: list[dict]) -> bool:
 
 def run_case(case: dict) -> tuple[bool, str]:
     """Runs one test message. Returns (passed, explanation of what went wrong)."""
-    state = {"user_message": case["message"]}
+    state = {"shop_id": EVAL_SHOP_ID, "user_message": case["message"]}
     intent = understand(state)["intent"]
     if intent != case["intent"]:
         return False, f"intent: expected {case['intent']}, got {intent}"

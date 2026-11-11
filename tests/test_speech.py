@@ -144,8 +144,8 @@ def post_voice(client: TestClient, content: bytes = AUDIO, content_type: str = "
 def test_voice_endpoint_sends_the_transcript_then_the_reply(monkeypatch, admin_client) -> None:
     sent_to_graph: list = []
 
-    def fake_chat(message: str, thread_id: str, language: str) -> dict:
-        sent_to_graph.append((message, thread_id, language))
+    def fake_chat(shop_id: int, message: str, thread_id: str, language: str) -> dict:
+        sent_to_graph.append((shop_id, message, thread_id, language))
         return {"reply": "Saved", "approval": None, "sent_results": []}
 
     monkeypatch.setattr(api, "transcribe", lambda audio, content_type: speech.Transcript("Sharma ji ne 100 diye", "gemini"))
@@ -155,11 +155,11 @@ def test_voice_endpoint_sends_the_transcript_then_the_reply(monkeypatch, admin_c
     assert response.status_code == 200
     assert events[0] == {"event": "transcript", "transcript": "Sharma ji ne 100 diye", "provider": "gemini"}
     assert events[1]["event"] == "result" and events[1]["reply"] == "Saved" and events[1]["provider"] == "gemini"
-    assert sent_to_graph == [("Sharma ji ne 100 diye", "t1", "en")]  # the SAME graph and thread as /api/chat
+    assert sent_to_graph == [(7, "Sharma ji ne 100 diye", "t1", "en")]  # the SAME graph and thread as /api/chat
 
 
 def test_voice_endpoint_reports_a_graph_failure_after_the_transcript(monkeypatch, admin_client) -> None:
-    def broken_chat(message: str, thread_id: str, language: str) -> dict:
+    def broken_chat(shop_id: int, message: str, thread_id: str, language: str) -> dict:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(api, "transcribe", lambda audio, content_type: speech.Transcript("hello", "sarvam"))

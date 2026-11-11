@@ -13,6 +13,7 @@ from app import shop_api, static_images
 from app.config import BASE_DIR
 from app.database import STARTER_CATALOGUE
 from app.static_images import slugify, static_image_url
+from tests.conftest import TEST_SHOP
 
 CATEGORY_FOLDER = BASE_DIR / "frontend" / "public" / "images" / "categories"
 
@@ -72,7 +73,8 @@ def test_catalogue_gives_the_file_address(monkeypatch: pytest.MonkeyPatch, anony
     category = {"id": 1, "name": "Dal", "name_hi": None, "name_mr": None, "emoji": "", "sort_order": 1, "image_id": None, "image_source": None,
                 "products": [{"id": 9, "category_id": 1, "name": "Toor dal", "name_hi": None, "name_mr": None, "price": 140, "unit": "1 kg",
                               "is_available": True, "sort_order": 1, "image_id": None, "image_source": None}]}
-    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda: [category], raising=False)
-    body = anonymous_client.get("/api/shop/catalogue").json()
+    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda shop_id: [category], raising=False)
+    monkeypatch.setattr(shop_api.db, "get_shop_by_slug", lambda slug: dict(TEST_SHOP), raising=False)
+    body = anonymous_client.get("/api/shops/test-kirana/catalogue").json()
     assert body["categories"][0]["static_image_url"] == "/images/categories/dal.webp"
     assert body["categories"][0]["products"][0]["static_image_url"] is None  # no product file

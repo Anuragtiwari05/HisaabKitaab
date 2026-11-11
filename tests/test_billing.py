@@ -114,8 +114,11 @@ class FakeDb:
     def __init__(self) -> None:
         self.asked_for: list = []
 
-    def get_bill_data(self, customer_id: int, start: date | None, end: date | None) -> dict | None:
-        self.asked_for.append((customer_id, start, end))
+    def get_shop(self, shop_id: int) -> dict | None:
+        return {"name": "Test Kirana", "address": "1 Test Road", "phone": "9000000001"} if shop_id == 7 else None
+
+    def get_bill_data(self, shop_id: int, customer_id: int, start: date | None, end: date | None) -> dict | None:
+        self.asked_for.append((shop_id, customer_id, start, end))
         if customer_id != 12:
             return None
         # The real function only reads a balance before `start` when a start date is given
@@ -132,7 +135,7 @@ def test_bill_endpoint_returns_the_bill(monkeypatch, admin_client) -> None:
     monkeypatch.setattr(api, "db", fake)
     body = admin_client.get("/api/customers/12/bill?start=2026-11-09&end=2026-11-30").json()
     assert body["summary"] == {"previous_balance": 500, "total_purchases": 200, "total_paid": 50, "balance_due": 650}
-    assert fake.asked_for == [(12, date(2026, 11, 9), date(2026, 11, 30))]
+    assert fake.asked_for == [(7, 12, date(2026, 11, 9), date(2026, 11, 30))]
 
 
 def test_bill_endpoint_all_time_has_no_previous_balance(monkeypatch, admin_client) -> None:
@@ -140,7 +143,7 @@ def test_bill_endpoint_all_time_has_no_previous_balance(monkeypatch, admin_clien
     monkeypatch.setattr(api, "db", fake)
     body = admin_client.get("/api/customers/12/bill").json()
     assert body["previous_balance"] == 0 and body["summary"]["balance_due"] == 150
-    assert fake.asked_for == [(12, None, None)]
+    assert fake.asked_for == [(7, 12, None, None)]
 
 
 def test_bill_endpoint_errors(monkeypatch, admin_client) -> None:

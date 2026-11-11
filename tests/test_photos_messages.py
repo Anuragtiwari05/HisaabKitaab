@@ -15,6 +15,7 @@ from app import api, bill_links, images, messages, pexels, shop_api
 from app.billing import build_bill
 from app.formatting import IST
 from app.stats import orders_per_day, summarize_orders
+from tests.conftest import TEST_SHOP, TEST_SHOP_ID
 
 
 # ======================================================================
@@ -131,16 +132,17 @@ class FakePhotoDb:
         self.removed: list[tuple] = []
         self.missing = False
 
-    def attach_image(self, kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None):
+    def attach_image(self, shop_id, kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None):
         if self.missing:
             return None
         self.saved.append(
-            {"kind": kind, "id": item_id, "data": data, "type": content_type, "size": (width, height),
+            {"shop_id": shop_id, "kind": kind, "id": item_id, "data": data, "type": content_type, "size": (width, height),
              "source": source, "photographer": photographer, "url": source_url}
         )
         return 77
 
-    def remove_image(self, kind, item_id):
+    def remove_image(self, shop_id, kind, item_id):
+        assert shop_id == TEST_SHOP_ID
         self.removed.append((kind, item_id))
         return not self.missing
 
@@ -415,16 +417,16 @@ def test_bill_message_in_hindi_keeps_the_structure() -> None:
 # 3. The signed public bill link
 # ======================================================================
 def test_a_fresh_token_works() -> None:
-    token = bill_links.make_bill_token(12, date(2026, 11, 1), date(2026, 11, 11), date(2026, 11, 11))
+    token = bill_links.make_bill_token(7, 12, date(2026, 11, 1), date(2026, 11, 11), date(2026, 11, 11))
     assert bill_links.read_bill_token(token) == {
-        "customer_id": 12, "start": date(2026, 11, 1), "end": date(2026, 11, 11), "bill_date": date(2026, 11, 11),
+        "shop_id": 7, "customer_id": 12, "start": date(2026, 11, 1), "end": date(2026, 11, 11), "bill_date": date(2026, 11, 11),
     }
-    all_time = bill_links.make_bill_token(12, None, date(2026, 11, 11), date(2026, 11, 11))
+    all_time = bill_links.make_bill_token(7, 12, None, date(2026, 11, 11), date(2026, 11, 11))
     assert bill_links.read_bill_token(all_time)["start"] is None
 
 
 def test_an_edited_token_is_refused() -> None:
-    token = bill_links.make_bill_token(12, None, date(2026, 11, 11), date(2026, 11, 11))
+    token = bill_links.make_bill_token(7, 12, None, date(2026, 11, 11), date(2026, 11, 11))
     for index in (0, len(token) // 2, len(token) - 1):
         flipped = token[:index] + ("A" if token[index] != "A" else "B") + token[index + 1:]
         assert bill_links.read_bill_token(flipped) is None
@@ -443,11 +445,11 @@ def test_a_token_signed_with_another_secret_is_refused() -> None:
 def test_the_login_cookie_is_not_a_bill_token() -> None:
     from app import auth
 
-    assert bill_links.read_bill_token(auth.make_session_token()) is None
+    assert bill_links.read_bill_token(auth.make_session_token(7)) is None
 
 
 def test_an_expired_token_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    token = bill_links.make_bill_token(12, None, date(2026, 11, 11), date(2026, 11, 11))
+    token = bill_links.make_bill_token(7, 12, None, date(2026, 11, 11), date(2026, 11, 11))
     assert bill_links.LINK_DAYS == 30
     assert bill_links.read_bill_token(token) is not None
     monkeypatch.setattr(bill_links, "LINK_SECONDS", -1)  # as if 30 days had passed
@@ -464,8 +466,12 @@ class FakeBillDb:
             13: {"id": 13, "name": "Secret Other Customer", "phone": "919111111111", "address": None},
         }
 
-    def get_bill_data(self, customer_id, start, end):
+    def get_shop(self, shop_id):
+        return dict(TEST_SHOP) if shop_id == TEST_SHOP_ID else None
+
+    def get_bill_data(self, shop_id, customer_id, start, end):
         self.asked.append((customer_id, start, end))
+        assert shop_id == TEST_SHOP_ID
         if customer_id not in self.customers:
             return None
         rows = [txn("credit", 120 if customer_id == 12 else 999, at(9), "tea")]
@@ -488,7 +494,9 @@ def test_the_bill_route_gives_a_link_and_ready_text(bill_db: FakeBillDb, admin_c
     assert "*Balance due: Rs. 120*" in share["text"]
     # The token inside the link says exactly this customer and these dates
     claims = bill_links.read_bill_token(share["url"].split("?t=")[1])
-    assert (claims["customer_id"], claims["start"], claims["end"]) == (12, date(2026, 11, 1), date(2026, 11, 11))
+    assert (claims["shop_id"], claims["customer_id"], claims["start"], claims["end"]) == (
+        TEST_SHOP_ID, 12, date(2026, 11, 1), date(2026, 11, 11),
+    )
 
 
 def test_no_phone_means_no_whatsapp_link(bill_db: FakeBillDb, admin_client) -> None:
@@ -514,7 +522,7 @@ def test_the_public_bill_needs_no_login_and_shows_only_that_bill(bill_db: FakeBi
 
 
 def test_a_changed_token_cannot_reach_another_customer(bill_db: FakeBillDb, anonymous_client) -> None:
-    token = bill_links.make_bill_token(12, None, date(2026, 11, 11), date(2026, 11, 11))
+    token = bill_links.make_bill_token(7, 12, None, date(2026, 11, 11), date(2026, 11, 11))
     # Someone edits the customer number inside the signed text
     forged = token.replace(token.split(".")[0], URLSafeTimedSerializer("x", salt="s").dumps({"c": 13}).split(".")[0])
     for bad in (forged, token[:-1] + ("A" if token[-1] != "A" else "B")):
@@ -525,7 +533,7 @@ def test_a_changed_token_cannot_reach_another_customer(bill_db: FakeBillDb, anon
 
 
 def test_the_public_bill_keeps_its_own_dates(bill_db: FakeBillDb, anonymous_client) -> None:
-    token = bill_links.make_bill_token(12, date(2026, 11, 1), date(2026, 11, 10), date(2026, 11, 10))
+    token = bill_links.make_bill_token(7, 12, date(2026, 11, 1), date(2026, 11, 10), date(2026, 11, 10))
     body = anonymous_client.get("/api/public/bill", params={"token": token}).json()
     assert bill_db.asked[-1] == (12, date(2026, 11, 1), date(2026, 11, 10))
     assert body["bill_number"] == "HK-12-20261110" and body["range"] == {"start": "2026-11-01", "end": "2026-11-10", "all_time": False}
@@ -575,8 +583,8 @@ def test_orders_stats_route(monkeypatch: pytest.MonkeyPatch, admin_client) -> No
 
     now = now_ist()
     fake_rows = [{"created_at": now, "total": 395}, {"created_at": now - timedelta(days=1), "total": 105}]
-    monkeypatch.setattr(api.db, "get_recent_order_totals", lambda days: fake_rows, raising=False)
-    monkeypatch.setattr(api.db, "count_orders_by_status", lambda: {"new": 2, "delivered": 5}, raising=False)
+    monkeypatch.setattr(api.db, "get_recent_order_totals", lambda shop_id, days: fake_rows, raising=False)
+    monkeypatch.setattr(api.db, "count_orders_by_status", lambda shop_id: {"new": 2, "delivered": 5}, raising=False)
     body = admin_client.get("/api/admin/stats/orders?days=7").json()
     assert len(body["series"]) == 7 and body["series"][-1]["orders"] == 1 and body["series"][-1]["value"] == 395
     assert body["summary"] == {"orders": 2, "total_value": 500, "average_value": 250, "new_orders": 2}

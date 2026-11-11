@@ -15,6 +15,7 @@ from app import generate_images, image_ai, shop_api
 from app.database import STARTER_CATALOGUE
 from app.delivery import delivery_status
 from app.prices import pick_name, search_products
+from tests.conftest import TEST_SHOP, TEST_SHOP_ID
 
 
 # ======================================================================
@@ -46,13 +47,11 @@ def test_delivery_switched_off() -> None:
 
 
 def test_delivery_amount_comes_from_one_setting(monkeypatch: pytest.MonkeyPatch, anonymous_client) -> None:
-    from app import config
-
-    assert config.FREE_DELIVERY_ABOVE == 99  # the default
-    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda: [], raising=False)
-    monkeypatch.setattr(shop_api, "FREE_DELIVERY_ABOVE", 149)
-    body = anonymous_client.get("/api/shop/catalogue").json()
-    assert body["free_delivery_above"] == 149  # the banner, cart and checkout read this one number
+    assert TEST_SHOP["free_delivery_above"] == 99  # the default of a new shop
+    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda shop_id: [], raising=False)
+    monkeypatch.setattr(shop_api.db, "get_shop_by_slug", lambda slug: {**TEST_SHOP, "free_delivery_above": 149}, raising=False)
+    body = anonymous_client.get("/api/shops/test-kirana/catalogue").json()
+    assert body["free_delivery_above"] == 149  # the banner, cart and checkout read this one number (a setting of the shop)
 
 
 # ======================================================================
@@ -329,10 +328,11 @@ class FakeImageDb:
         self.saved: list[dict] = []
         self.items = {"category": [{"id": 1, "name": "Dal", "category_name": None}], "product": [{"id": 5, "name": "Toor dal", "category_name": "Dal"}]}
 
-    def list_items_for_images(self, kind, only_missing=True, item_id=None):
+    def list_items_for_images(self, shop_id, kind, only_missing=True, item_id=None):
+        assert shop_id == TEST_SHOP_ID
         return self.items[kind]
 
-    def attach_image(self, kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None):
+    def attach_image(self, shop_id, kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None):
         self.saved.append({"kind": kind, "id": item_id, "type": content_type, "size": (width, height), "source": source, "prompt": prompt})
         return 1
 
@@ -348,7 +348,7 @@ def test_script_saves_a_small_webp_with_the_prompt(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(generate_images, "db", fake)
     monkeypatch.setattr(generate_images.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(image_ai, "generate_image", lambda prompt: png_bytes())
-    counts = generate_images.run(["category", "product"], None, False, None, check=False)
+    counts = generate_images.run(TEST_SHOP_ID, ["category", "product"], None, False, None, check=False)
     assert counts == {"added": 2, "failed": 0}
     first, second = fake.saved
     assert (first["kind"], first["source"], first["type"], first["size"]) == ("category", "ai", "image/webp", (600, 360))
@@ -361,10 +361,10 @@ def test_script_counts_failures_and_respects_the_limit(monkeypatch: pytest.Monke
     monkeypatch.setattr(generate_images, "db", fake)
     monkeypatch.setattr(generate_images.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(image_ai, "generate_image", lambda prompt: (_ for _ in ()).throw(image_ai.AiImageError("no_image")))
-    assert generate_images.run(["category", "product"], None, False, None, check=False) == {"added": 0, "failed": 2}
+    assert generate_images.run(TEST_SHOP_ID, ["category", "product"], None, False, None, check=False) == {"added": 0, "failed": 2}
     assert fake.saved == []
     monkeypatch.setattr(image_ai, "generate_image", lambda prompt: png_bytes())
-    assert generate_images.run(["category", "product"], None, False, 1, check=False) == {"added": 1, "failed": 0}
+    assert generate_images.run(TEST_SHOP_ID, ["category", "product"], None, False, 1, check=False) == {"added": 1, "failed": 0}
 
 
 # ======================================================================
@@ -374,8 +374,9 @@ def test_catalogue_carries_names_in_other_languages(monkeypatch: pytest.MonkeyPa
     category = {"id": 1, "name": "Dal", "name_hi": "दाल", "name_mr": None, "emoji": "x", "sort_order": 1, "image_id": None, "image_source": None,
                 "products": [{"id": 9, "category_id": 1, "name": "Toor dal", "name_hi": "तूर दाल", "name_mr": "तूर डाळ", "price": 140, "unit": "1 kg",
                               "is_available": True, "sort_order": 1, "image_id": 3, "image_source": "ai"}]}
-    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda: [category], raising=False)
-    body = anonymous_client.get("/api/shop/catalogue").json()
+    monkeypatch.setattr(shop_api.db, "get_catalogue", lambda shop_id: [category], raising=False)
+    monkeypatch.setattr(shop_api.db, "get_shop_by_slug", lambda slug: dict(TEST_SHOP), raising=False)
+    body = anonymous_client.get("/api/shops/test-kirana/catalogue").json()
     product = body["categories"][0]["products"][0]
     assert (product["name_hi"], product["name_mr"], product["image_id"]) == ("तूर दाल", "तूर डाळ", 3)
     assert body["categories"][0]["name_hi"] == "दाल" and body["categories"][0]["name_mr"] is None
@@ -389,14 +390,14 @@ class FakeEditDb:
         self.product_changes: list[dict] = []
         self.category_changes: list[dict] = []
 
-    def list_categories(self):
+    def list_categories(self, shop_id):
         return [{"id": 1, "name": "Dal"}]
 
-    def update_product(self, product_id, changes):
+    def update_product(self, shop_id, product_id, changes):
         self.product_changes.append(changes)
         return {"id": product_id, "category_id": 1, "name": "Toor dal", **changes}
 
-    def update_category(self, category_id, changes):
+    def update_category(self, shop_id, category_id, changes):
         self.category_changes.append(changes)
         return {"id": category_id, "name": "Dal", **changes}
 
@@ -420,13 +421,13 @@ class FakePhotoDb:
     def __init__(self) -> None:
         self.saved: list[dict] = []
 
-    def get_product(self, product_id):
+    def get_product(self, shop_id, product_id):
         return {"id": product_id, "name": "Toor dal"} if product_id == 9 else None
 
-    def list_categories(self):
+    def list_categories(self, shop_id):
         return [{"id": 1, "name": "Dal"}]
 
-    def attach_image(self, kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None):
+    def attach_image(self, shop_id, kind, item_id, data, content_type, width, height, source, photographer=None, source_url=None, prompt=None):
         self.saved.append({"kind": kind, "id": item_id, "source": source, "prompt": prompt})
         return 42
 
@@ -464,6 +465,8 @@ def test_new_columns_and_the_ai_source_are_added_safely() -> None:
     for column in ("name_hi", "name_mr"):
         assert f"ALTER TABLE products ADD COLUMN IF NOT EXISTS {column}" in text
         assert f"ALTER TABLE categories ADD COLUMN IF NOT EXISTS {column}" in text
-    assert "ALTER TABLE product_images ADD COLUMN IF NOT EXISTS prompt" in text
+    # product_images is created with its prompt column and the 'ai' source (older databases already have them)
+    images_table = text[text.index("CREATE TABLE IF NOT EXISTS product_images"):]
+    assert "prompt        TEXT" in images_table
     assert "CHECK (source IN ('pexels', 'upload', 'ai'))" in text
     assert "DROP TABLE" not in text and "DROP COLUMN" not in text and "RENAME" not in text.upper()
