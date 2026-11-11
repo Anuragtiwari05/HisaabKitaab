@@ -23,6 +23,7 @@ import logging
 import time
 
 from app import database as db
+from app.cli import add_shop_argument, shop_id_for
 from app import image_ai
 from app.config import IMAGE_MODEL
 from app.image_ai import AiImageError
@@ -80,7 +81,7 @@ def draw(prompt: str, check: bool, sleep=time.sleep) -> tuple[bytes, str] | None
         return picture, mime
 
 
-def make_one(kind: str, item: dict, check: bool) -> str:
+def make_one(shop_id: int, kind: str, item: dict, check: bool) -> str:
     """
     Draws, resizes and saves the picture of one category or product.
     Returns a short result word: "added" or "failed".
@@ -95,13 +96,13 @@ def make_one(kind: str, item: dict, check: bool) -> str:
     except ImageRejected:
         return "failed"
     db.attach_image(
-        kind, item["id"], processed.data, processed.content_type, processed.width, processed.height,
+        shop_id, kind, item["id"], processed.data, processed.content_type, processed.width, processed.height,
         "ai", prompt=prompt,
     )
     return "added"
 
 
-def run(kinds: list[str], item_id: int | None, force: bool, limit: int | None, check: bool) -> dict:
+def run(shop_id: int, kinds: list[str], item_id: int | None, force: bool, limit: int | None, check: bool) -> dict:
     """
     Goes through the categories and products and draws what is missing. Prints one
     line per item and returns the counts {"added", "failed"}.
@@ -109,13 +110,13 @@ def run(kinds: list[str], item_id: int | None, force: bool, limit: int | None, c
     counts = {"added": 0, "failed": 0}
     done = 0
     for kind in kinds:
-        items = db.list_items_for_images(kind, only_missing=not force, item_id=item_id)
+        items = db.list_items_for_images(shop_id, kind, only_missing=not force, item_id=item_id)
         print(f"{len(items)} {kind}(s) to draw")
         for item in items:
             if limit is not None and done >= limit:
                 print("Stopped at the limit.")
                 return counts
-            result = make_one(kind, item, check)
+            result = make_one(shop_id, kind, item, check)
             counts[result] += 1
             print(f"  {kind} {item['id']} {item['name']}: {result}")
             done += 1
@@ -126,6 +127,7 @@ def run(kinds: list[str], item_id: int | None, force: bool, limit: int | None, c
 def main() -> None:
     """Reads the command line, runs the script and prints the final count."""
     parser = argparse.ArgumentParser(description="Draw missing category and product pictures with Gemini.")
+    add_shop_argument(parser)
     parser.add_argument("--product", type=int, help="only this product id (replaces its picture)")
     parser.add_argument("--category", type=int, help="only this category id (replaces its picture)")
     parser.add_argument("--force", action="store_true", help="draw every picture again, even those that exist")
@@ -134,14 +136,15 @@ def main() -> None:
     args = parser.parse_args()
 
     db.init_db()
+    shop_id = shop_id_for(args.shop)
     check = not args.no_check
     try:
         if args.product is not None:
-            counts = run(["product"], args.product, True, args.limit, check)
+            counts = run(shop_id, ["product"], args.product, True, args.limit, check)
         elif args.category is not None:
-            counts = run(["category"], args.category, True, args.limit, check)
+            counts = run(shop_id, ["category"], args.category, True, args.limit, check)
         else:
-            counts = run(["category", "product"], None, args.force, args.limit, check)
+            counts = run(shop_id, ["category", "product"], None, args.force, args.limit, check)
     except StopScript as stop:
         print(f"\nSTOPPED: {stop}")
         db.close_pool()

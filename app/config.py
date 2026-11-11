@@ -3,7 +3,6 @@
 # All other files import their settings from here.
 
 import os
-import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -24,28 +23,28 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 CHAT_MODEL = os.getenv("CHAT_MODEL") or "gemini-3.5-flash-lite"
 
 
-# ---------- Shop settings ----------
-SHOP_NAME = os.getenv("SHOP_NAME") or "Sharma Kirana Store"
-
-# Optional details printed at the top of every bill (empty means: leave them out)
-SHOP_ADDRESS = os.getenv("SHOP_ADDRESS") or None
-SHOP_PHONE = os.getenv("SHOP_PHONE") or None
-
-# .env stores everything as text, so convert to a number for date maths
-OVERDUE_DAYS = int(os.getenv("OVERDUE_DAYS") or "30")
-
-
-# ---------- Shopkeeper login (required) ----------
-# One password protects every /admin page and API route. The session secret
-# signs the login cookie, so nobody can forge it without knowing the secret.
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
+# ---------- Login cookie and bill link secret (required) ----------
+# This secret signs the shop owners' login cookie and the public bill links, so nobody can
+# forge them without knowing it. Shop settings (name, WhatsApp number, free delivery...) and
+# every shop's own password are NOT here any more: they live in the "shops" table.
 SESSION_SECRET = os.getenv("SESSION_SECRET")
 
 
-# ---------- Online shop (required) ----------
-# The shop's own WhatsApp number. Customer orders open a chat with this number.
-# Format: 91 followed by 10 digits starting with 6 to 9, e.g. 919876543210
-SHOP_WHATSAPP_NUMBER = os.getenv("SHOP_WHATSAPP_NUMBER")
+def legacy_shop_settings() -> dict:
+    """
+    The one-shop settings that used to live in .env (SHOP_NAME, SHOP_WHATSAPP_NUMBER, ...).
+    Only the one-time migration (python -m app.migrate_multishop) reads them, to create the
+    first shop from them. Nothing else in the app uses these values any more.
+    """
+    return {
+        "name": os.getenv("SHOP_NAME") or "Sharma Kirana Store",
+        "whatsapp_number": os.getenv("SHOP_WHATSAPP_NUMBER") or "",
+        "address": os.getenv("SHOP_ADDRESS") or None,
+        "phone": os.getenv("SHOP_PHONE") or None,
+        "free_delivery_above": int(os.getenv("FREE_DELIVERY_ABOVE") or "99"),
+        "overdue_days": int(os.getenv("OVERDUE_DAYS") or "30"),
+        "password": os.getenv("ADMIN_PASSWORD") or "",
+    }
 
 
 # ---------- Database (Neon PostgreSQL) ----------
@@ -79,12 +78,6 @@ SARVAM_API_KEY = os.getenv("SARVAM_API_KEY") or None
 IMAGE_MODEL = os.getenv("IMAGE_MODEL") or "gemini-nano-banana-2.1"
 
 
-# ---------- Free delivery ----------
-# Orders of at least this many rupees get free delivery. The shop banner, the cart and
-# the checkout all read this one number. 0 switches the free delivery offer off.
-FREE_DELIVERY_ABOVE = int(os.getenv("FREE_DELIVERY_ABOVE") or "99")
-
-
 # ---------- Product photos (optional) ----------
 # Pexels (free stock photos) is used to find product and category photos.
 # Without a key, products show a letter tile and photos can still be uploaded.
@@ -108,17 +101,9 @@ if not GEMINI_API_KEY:
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is missing. Copy it from Neon's Connect button into .env.")
 
-if not ADMIN_PASSWORD:
-    raise RuntimeError("ADMIN_PASSWORD is missing. Choose a password and add it to the .env file.")
-
 # A short secret is easy to guess, and then anyone could forge a login cookie
 if not SESSION_SECRET or len(SESSION_SECRET) < 16:
     raise RuntimeError(
         "SESSION_SECRET is missing or too short (use at least 16 characters). "
         "Create one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
-    )
-
-if not SHOP_WHATSAPP_NUMBER or not re.fullmatch(r"91[6-9]\d{9}", SHOP_WHATSAPP_NUMBER):
-    raise RuntimeError(
-        "SHOP_WHATSAPP_NUMBER is missing or wrong. Use 91 and 10 digits, e.g. 919876543210."
     )

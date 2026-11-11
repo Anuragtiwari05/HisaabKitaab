@@ -18,6 +18,7 @@ import re
 from pydantic import BaseModel
 
 from app import database as db
+from app.cli import add_shop_argument, shop_id_for
 from app.llm import ask_structured
 
 logger = logging.getLogger(__name__)
@@ -74,11 +75,11 @@ def translate_batch(names: list[str]) -> dict[str, tuple[str | None, str | None]
     return found
 
 
-def run(force: bool = False) -> dict:
+def run(shop_id: int, force: bool = False) -> dict:
     """Translates the categories and products that need it. Returns the counts {"saved", "missing"}."""
     counts = {"saved": 0, "missing": 0}
     for kind in ("category", "product"):
-        items = db.list_items_to_translate(kind, only_missing=not force)
+        items = db.list_items_to_translate(shop_id, kind, only_missing=not force)
         print(f"{len(items)} {kind}(s) to translate")
         # The same English name (for example two sizes of Wheat atta) is asked only once
         unique = sorted({item["name"] for item in items})
@@ -91,7 +92,7 @@ def run(force: bool = False) -> dict:
                 counts["missing"] += 1
                 print(f"  {kind} {item['id']} {item['name']}: no translation")
                 continue
-            db.set_translations(kind, item["id"], hindi, marathi, overwrite=force)
+            db.set_translations(shop_id, kind, item["id"], hindi, marathi, overwrite=force)
             counts["saved"] += 1
             print(f"  {kind} {item['id']} {item['name']}: {hindi} | {marathi}")
     return counts
@@ -100,10 +101,11 @@ def run(force: bool = False) -> dict:
 def main() -> None:
     """Reads the command line, runs the script and prints the final count."""
     parser = argparse.ArgumentParser(description="Write Hindi and Marathi names of the shop items with Gemini.")
+    add_shop_argument(parser)
     parser.add_argument("--force", action="store_true", help="write every name again, replacing saved ones")
     args = parser.parse_args()
     db.init_db()
-    counts = run(force=args.force)
+    counts = run(shop_id_for(args.shop), force=args.force)
     print(f"\nDone: {counts['saved']} items saved, {counts['missing']} without a translation.")
     db.close_pool()
 

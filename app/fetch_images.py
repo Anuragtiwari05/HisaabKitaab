@@ -20,6 +20,7 @@ import logging
 import time
 
 from app import database as db
+from app.cli import add_shop_argument, shop_id_for
 from app import pexels
 from app.images import ImageRejected, process_image
 
@@ -140,7 +141,7 @@ def find_photo(term: str) -> dict | None:
     return None
 
 
-def fill_one(kind: str, item: dict) -> str:
+def fill_one(shop_id: int, kind: str, item: dict) -> str:
     """
     Finds, downloads, resizes and saves a photo for one product or category.
     Returns a short result word: "added", "no photo found" or "skipped".
@@ -154,25 +155,25 @@ def fill_one(kind: str, item: dict) -> str:
     except ImageRejected:
         return "skipped"
     db.attach_image(
-        kind, item["id"], processed.data, processed.content_type, processed.width, processed.height,
+        shop_id, kind, item["id"], processed.data, processed.content_type, processed.width, processed.height,
         "pexels", photo["photographer"], photo["url"],
     )
     return "added"
 
 
-def run(kinds: list[str], item_id: int | None, force: bool, limit: int | None) -> None:
+def run(shop_id: int, kinds: list[str], item_id: int | None, force: bool, limit: int | None) -> None:
     """Goes through the products and categories and fills in the photos. Prints one line per item."""
     done = 0
     for kind in kinds:
         # Without --force, only items with no photo; with one chosen id, always that item
-        items = db.list_items_for_images(kind, only_missing=not force, item_id=item_id)
+        items = db.list_items_for_images(shop_id, kind, only_missing=not force, item_id=item_id)
         print(f"{len(items)} {kind}(s) to do")
         for item in items:
             if limit is not None and done >= limit:
                 print("Stopped at the limit.")
                 return
             try:
-                result = fill_one(kind, item)
+                result = fill_one(shop_id, kind, item)
             except pexels.PexelsError as error:
                 if error.code == "rate_limited":
                     print("Pexels says too many requests. Wait a while and run the script again, it continues where it stopped.")
@@ -189,6 +190,7 @@ def run(kinds: list[str], item_id: int | None, force: bool, limit: int | None) -
 def main() -> None:
     """Reads the command line and runs the script."""
     parser = argparse.ArgumentParser(description="Fill in missing product and category photos from Pexels.")
+    add_shop_argument(parser)
     parser.add_argument("--product", type=int, help="only this product id (replaces its photo)")
     parser.add_argument("--category", type=int, help="only this category id (replaces its photo)")
     parser.add_argument("--force", action="store_true", help="also replace photos that already exist")
@@ -199,13 +201,14 @@ def main() -> None:
         print("PEXELS_API_KEY is empty. Get a free key at https://www.pexels.com/api/ , put it in .env and run this again.")
         return
     db.init_db()
+    shop_id = shop_id_for(args.shop)
 
     if args.product is not None:
-        run(["product"], args.product, True, args.limit)
+        run(shop_id, ["product"], args.product, True, args.limit)
     elif args.category is not None:
-        run(["category"], args.category, True, args.limit)
+        run(shop_id, ["category"], args.category, True, args.limit)
     else:
-        run(["product", "category"], None, args.force, args.limit)
+        run(shop_id, ["product", "category"], None, args.force, args.limit)
     db.close_pool()
 
 

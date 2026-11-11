@@ -12,6 +12,7 @@ from langgraph.graph.message import add_messages
 class GraphState(TypedDict, total=False):
     """All the fields the graph uses. total=False means every field is optional."""
 
+    shop_id: int               # the shop this conversation belongs to (from the login, set by service.py)
     user_message: str          # what the shopkeeper just typed
     language: str              # reply language chosen on the website: en, hi or mr
     intent: str                # add_entry, ask_question, send_reminders, update_phone, unclear

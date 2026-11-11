@@ -5,28 +5,37 @@
 
 from difflib import get_close_matches
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app import database as db
-from app.config import OVERDUE_DAYS
 from app.formatting import days_since, format_date, format_rupees
 from app.schemas import clean_customer_name
 
 
-def _not_found_message(name: str) -> str:
+def shop_id_of(config: RunnableConfig) -> int:
+    """
+    The shop this run belongs to. service.py puts it in the run settings, the tools read it
+    from there, so the AI can never ask about another shop (it does not even see the number).
+    """
+    return config["configurable"]["shop_id"]
+
+
+def _not_found_message(shop_id: int, name: str) -> str:
     """Tells the agent a customer does not exist, and suggests similar names."""
-    names = [customer["name"] for customer in db.get_all_customers()]
+    names = [customer["name"] for customer in db.get_all_customers(shop_id)]
     similar = get_close_matches(name, names, n=3, cutoff=0.6)
     hint = f" Similar names: {', '.join(similar)}." if similar else ""
     return f"No customer named '{name}' was found.{hint}"
 
 
 @tool
-def get_balance(customer_name: str) -> str:
+def get_balance(customer_name: str, config: RunnableConfig) -> str:
     """Get how much one customer owes (balance), their phone and last payment date."""
-    summary = db.get_customer_summary(clean_customer_name(customer_name))
+    shop_id = shop_id_of(config)
+    summary = db.get_customer_summary(shop_id, clean_customer_name(customer_name))
     if summary is None:
-        return _not_found_message(customer_name)
+        return _not_found_message(shop_id, customer_name)
     balance = summary["balance"]
     status = f"owes {format_rupees(balance)}" if balance > 0 else (
         "has nothing pending" if balance == 0 else f"has paid {format_rupees(-balance)} in advance"
@@ -39,9 +48,9 @@ def get_balance(customer_name: str) -> str:
 
 
 @tool
-def get_top_dues(limit: int = 5) -> str:
+def get_top_dues(config: RunnableConfig, limit: int = 5) -> str:
     """Get the customers who owe the most money, biggest first."""
-    customers = db.get_top_dues(limit)
+    customers = db.get_top_dues(shop_id_of(config), limit)
     if not customers:
         return "Nobody owes any money right now."
     lines = [f"{i}. {c['name']}: {format_rupees(c['balance'])}" for i, c in enumerate(customers, 1)]
@@ -49,12 +58,13 @@ def get_top_dues(limit: int = 5) -> str:
 
 
 @tool
-def get_history(customer_name: str, limit: int = 5) -> str:
+def get_history(customer_name: str, config: RunnableConfig, limit: int = 5) -> str:
     """Get the latest credits (udhaar) and payments of one customer, newest first."""
-    customer = db.find_customer(clean_customer_name(customer_name))
+    shop_id = shop_id_of(config)
+    customer = db.find_customer(shop_id, clean_customer_name(customer_name))
     if customer is None:
-        return _not_found_message(customer_name)
-    history = db.get_history(customer["id"], limit)
+        return _not_found_message(shop_id, customer_name)
+    history = db.get_history(shop_id, customer["id"], limit)
     if not history:
         return f"{customer['name']} has no entries yet."
     lines = []
@@ -66,11 +76,14 @@ def get_history(customer_name: str, limit: int = 5) -> str:
 
 
 @tool
-def get_overdue() -> str:
+def get_overdue(config: RunnableConfig) -> str:
     """Get customers who owe money and have not paid for a long time."""
-    customers = db.get_overdue_customers(OVERDUE_DAYS)
+    shop_id = shop_id_of(config)
+    shop = db.get_shop(shop_id)
+    overdue_days = shop["overdue_days"] if shop else 30
+    customers = db.get_overdue_customers(shop_id, overdue_days)
     if not customers:
-        return f"Nobody is overdue (limit is {OVERDUE_DAYS} days)."
+        return f"Nobody is overdue (limit is {overdue_days} days)."
     lines = []
     for c in customers:
         quiet_days = days_since(c["last_payment"] or c["first_credit"])

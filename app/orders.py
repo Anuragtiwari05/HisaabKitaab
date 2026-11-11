@@ -6,10 +6,11 @@
 #   3. Save the order, then build the WhatsApp message and the wa.me link.
 #   4. "Add to khata as udhaar": one credit entry for the whole order, once only.
 # The database is reached only through app.database, so tests can replace it.
+# Every function works for ONE shop: the shop dict (id, name, whatsapp_number) or its shop_id
+# comes from the web route, and products, orders and customers of other shops are never seen.
 
 
 from app import database as db
-from app.config import SHOP_NAME, SHOP_WHATSAPP_NUMBER
 from app.messages import order_message
 from app.whatsapp import build_wa_link, normalize_phone
 
@@ -157,6 +158,11 @@ def price_cart(cart: list[dict], products: dict[int, dict]) -> tuple[list[dict],
         if not product["is_available"]:
             changes.append({"product_id": product_id, "name": product["name"], "reason": "unavailable", "old_price": entry["expected_price"], "new_price": product["price"]})
             continue
+        # A product that counts its stock cannot be ordered beyond what is left
+        stock = product.get("stock_quantity")
+        if stock is not None and entry["quantity"] > stock:
+            changes.append({"product_id": product_id, "name": product["name"], "reason": "unavailable", "old_price": entry["expected_price"], "new_price": product["price"]})
+            continue
         expected = entry["expected_price"]
         if expected is not None and int(expected) != product["price"]:
             changes.append({"product_id": product_id, "name": product["name"], "reason": "price_changed", "old_price": int(expected), "new_price": product["price"]})
@@ -181,6 +187,7 @@ def price_cart(cart: list[dict], products: dict[int, dict]) -> tuple[list[dict],
 # The WhatsApp message
 # ======================================================================
 def build_order_message(
+    shop_name: str,
     order_id: int,
     name: str,
     phone: str,
@@ -195,20 +202,20 @@ def build_order_message(
     number, numbered items, bold total, then the customer's details).
     The layout itself lives in messages.order_message, like every other message.
     """
-    return order_message(SHOP_NAME, order_id, name, phone, lines, total, address, landmark, note)
+    return order_message(shop_name, order_id, name, phone, lines, total, address, landmark, note)
 
 
-def build_order_link(message: str) -> str:
+def build_order_link(whatsapp_number: str, message: str) -> str:
     """The wa.me link that opens WhatsApp to the shop's number with the message filled in."""
-    return build_wa_link(SHOP_WHATSAPP_NUMBER or "", message)
+    return build_wa_link(whatsapp_number or "", message)
 
 
 # ======================================================================
 # Placing an order
 # ======================================================================
-def place_order(cart: list[dict], customer: dict) -> dict:
+def place_order(shop: dict, cart: list[dict], customer: dict) -> dict:
     """
-    The whole checkout on the server:
+    The whole checkout on the server, for ONE shop (`shop` holds its id, name and whatsapp_number):
       1. check the customer's details (raises OrderInvalid),
       2. refuse if this phone already placed 5 orders this hour (OrderRateLimited),
       3. price the cart from the database (OrderInvalid or CartChanged),
@@ -225,17 +232,18 @@ def place_order(cart: list[dict], customer: dict) -> dict:
     # Check the cart's shape before spending any database call on it
     merge_cart(cart)
 
-    if db.count_recent_orders_by_phone(details["phone"], hours=1) >= MAX_ORDERS_PER_PHONE_PER_HOUR:
+    if db.count_recent_orders_by_phone(shop["id"], details["phone"], hours=1) >= MAX_ORDERS_PER_PHONE_PER_HOUR:
         raise OrderRateLimited()
 
-    products = db.get_products_by_ids([line["product_id"] for line in cart])
+    # Only this shop's products are found: an id from another shop counts as removed
+    products = db.get_products_by_ids(shop["id"], [line["product_id"] for line in cart])
     lines, total = price_cart(cart, products)
 
     order = db.create_order(
-        details["name"], details["phone"], details["address"], details["landmark"], details["note"], total, lines
+        shop["id"], details["name"], details["phone"], details["address"], details["landmark"], details["note"], total, lines
     )
     message = build_order_message(
-        order["id"], details["name"], details["phone"], lines, total,
+        shop["name"], order["id"], details["name"], details["phone"], lines, total,
         details["address"], details["landmark"], details["note"],
     )
     return {
@@ -243,14 +251,14 @@ def place_order(cart: list[dict], customer: dict) -> dict:
         "total": total,
         "items": lines,
         "message": message,
-        "whatsapp_url": build_order_link(message),
+        "whatsapp_url": build_order_link(shop["whatsapp_number"], message),
     }
 
 
 # ======================================================================
 # Add to khata as udhaar
 # ======================================================================
-def add_order_to_khata(order_id: int) -> dict:
+def add_order_to_khata(shop_id: int, order_id: int) -> dict:
     """
     Records the order as ONE credit (udhaar) entry for the order total, with all
     items listed. The customer is matched by name; if they are new, they are
@@ -259,7 +267,7 @@ def add_order_to_khata(order_id: int) -> dict:
     Returns {"customer_id", "customer_name", "transaction_id", "amount", "new_customer"}.
     Raises OrderNotFound or KhataRefused.
     """
-    order = db.get_order(order_id)
+    order = db.get_order(shop_id, order_id)
     if order is None:
         raise OrderNotFound()
     if order["status"] == "cancelled":
@@ -267,36 +275,36 @@ def add_order_to_khata(order_id: int) -> dict:
     if order["khata_added_at"] is not None:
         raise KhataRefused("already_added")
     # The database makes sure only one request can get past this point
-    if not db.claim_order_for_khata(order_id):
+    if not db.claim_order_for_khata(shop_id, order_id):
         raise KhataRefused("already_added")
 
     transaction_id = None
     try:
-        customer = db.find_customer(order["customer_name"])
+        customer = db.find_customer(shop_id, order["customer_name"])
         new_customer = customer is None
         if customer is None:
-            customer = db.add_customer(order["customer_name"], order["customer_phone"])
-            db.update_address(customer["id"], order["address"])
+            customer = db.add_customer(shop_id, order["customer_name"], order["customer_phone"])
+            db.update_address(shop_id, customer["id"], order["address"])
         else:
             # Fill in what is missing, never overwrite what the shopkeeper saved
             if not customer["phone"]:
-                db.update_phone(customer["id"], order["customer_phone"])
-            saved = db.get_customer_by_id(customer["id"])
+                db.update_phone(shop_id, customer["id"], order["customer_phone"])
+            saved = db.get_customer_by_id(shop_id, customer["id"])
             if saved and not saved["address"]:
-                db.update_address(customer["id"], order["address"])
+                db.update_address(shop_id, customer["id"], order["address"])
 
         items_text = ", ".join(
             f"{item['product_name']} ({item['unit']}) x {item['quantity']}" for item in order["items"]
         )
         transaction_id = db.add_transaction(
-            customer["id"], "credit", order["total"], f"{items_text} (Order #{order_id})"
+            shop_id, customer["id"], "credit", order["total"], f"{items_text} (Order #{order_id})"
         )
-        db.finish_khata_claim(order_id, transaction_id)
+        db.finish_khata_claim(shop_id, order_id, transaction_id)
     except Exception:
         # Let the shopkeeper try again, unless the credit was already saved
         # (then releasing would allow a second, duplicate credit)
         if transaction_id is None:
-            db.release_khata_claim(order_id)
+            db.release_khata_claim(shop_id, order_id)
         raise
 
     return {

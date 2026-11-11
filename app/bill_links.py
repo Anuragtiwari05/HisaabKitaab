@@ -1,6 +1,6 @@
 # bill_links.py
 # Job of this file: the public "View full bill" link that is sent on WhatsApp.
-# The link holds a signed token that says exactly ONE thing: "this customer,
+# The link holds a signed token that says exactly ONE thing: "this shop, this customer,
 # these dates". It is read only (it can show that single bill and nothing else),
 # it cannot be guessed or edited (it is signed with SESSION_SECRET, so a changed
 # letter makes it invalid) and it stops working after 30 days.
@@ -21,19 +21,22 @@ LINK_SECONDS = LINK_DAYS * 24 * 60 * 60
 _serializer = URLSafeTimedSerializer(SESSION_SECRET or "", salt="hisaabkitaab-public-bill")
 
 
-def make_bill_token(customer_id: int, start: date | None, end: date, bill_date: date) -> str:
+def make_bill_token(shop_id: int, customer_id: int, start: date | None, end: date, bill_date: date) -> str:
     """
-    Signs "customer, first day, last day, bill date" into a short URL-safe text.
+    Signs "shop, customer, first day, last day, bill date" into a short URL-safe text.
     `start` None means "from the very first entry".
     """
     return _serializer.dumps(
-        {"c": int(customer_id), "s": start.isoformat() if start else None, "e": end.isoformat(), "d": bill_date.isoformat()}
+        {
+            "sh": int(shop_id), "c": int(customer_id), "s": start.isoformat() if start else None,
+            "e": end.isoformat(), "d": bill_date.isoformat(),
+        }
     )
 
 
 def read_bill_token(token: str | None) -> dict | None:
     """
-    Checks a token. Returns {"customer_id", "start", "end", "bill_date"} or None
+    Checks a token. Returns {"shop_id", "customer_id", "start", "end", "bill_date"} or None
     when the token is missing, was changed, was signed with another secret, is
     older than 30 days, or does not hold what we expect.
     """
@@ -42,6 +45,8 @@ def read_bill_token(token: str | None) -> dict | None:
     try:
         data = _serializer.loads(token, max_age=LINK_SECONDS)
         return {
+            # Links made before the multi shop change have no shop; they belong to the first shop (shop_id None)
+            "shop_id": int(data["sh"]) if data.get("sh") is not None else None,
             "customer_id": int(data["c"]),
             "start": date.fromisoformat(data["s"]) if data["s"] else None,
             "end": date.fromisoformat(data["e"]),

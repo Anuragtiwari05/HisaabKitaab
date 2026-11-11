@@ -2,10 +2,12 @@
 # Job of this file: the FastAPI web server for the frontend.
 # It exposes the chat, the approval step and the ledger data as JSON.
 # Two kinds of routes:
-#   - private routes (the shopkeeper's chat, khata, bills...): need the login cookie
-#   - public routes: /api/health, the login itself, and the customer shop (shop_api.py)
+#   - private routes (the shopkeeper's chat, khata, bills...): need the login cookie, and work
+#     ONLY on the shop named inside that cookie (the shop_id is never taken from the request)
+#   - public routes: /api/health, the owner login (owner_api.py) and the customer shops (shop_api.py)
 # If the folder frontend/out exists (the built website), the same server
-# also serves it at "/", so the whole app runs as ONE service.
+# also serves it at "/", so the whole app runs as ONE service. Any /s/<shop id> address
+# gets the shop page, which then asks the API for that shop.
 
 import json
 import logging
@@ -15,9 +17,9 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import AsyncIterator, Iterator, NoReturn
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.formparsers import MultiPartParser
@@ -29,14 +31,16 @@ from app import database as db
 from app import service
 from app.bill_links import bill_link, make_bill_token, read_bill_token
 from app.billing import build_bill
-from app.config import BASE_DIR, OVERDUE_DAYS, SHOP_ADDRESS, SHOP_NAME, SHOP_PHONE
+from app.config import BASE_DIR
 from app.formatting import days_since, now_ist
 from app.i18n import DEFAULT_LANGUAGE, clean_language
 from app.images import MAX_UPLOAD_BYTES
 from app.llm import is_rate_limit_error
+from app.owner_api import owner_router
 from app.shop_api import admin_shop_router, public_shop_router
 from app.speech import MAX_AUDIO_BYTES, AudioRejected, SpeechError, Transcript, transcribe, validate_audio
 from app.messages import bill_message
+from app.shops import FIRST_SHOP_SLUG
 from app.stats import build_daily_series, orders_per_day, summarize_customer, summarize_orders
 from app.whatsapp import build_wa_link, normalize_phone
 
@@ -93,23 +97,14 @@ class AddressRequest(BaseModel):
     address: str = Field(max_length=300)
 
 
-class LoginRequest(BaseModel):
-    """The shopkeeper's password."""
-
-    password: str = Field(min_length=1, max_length=200)
-
-
 # ======================================================================
 # App setup
 # ======================================================================
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """On start: create the tables and the checkpointer. On stop: close connections."""
+    # Stops with a clear message if python -m app.migrate_multishop has not been run on an old database
     db.init_db()
-    # Adds the starter catalogue on the very first start (never when products already exist)
-    added = db.seed_catalogue()
-    if added:
-        logger.info("Added %s starter products to the shop", added)
     service.get_graph()
     logger.info("HisaabKitaab API is ready")
     yield
@@ -132,8 +127,9 @@ app.add_middleware(
 )
 
 
-# Every shopkeeper route is added to this router, which answers 401 without a valid login
-admin = APIRouter(dependencies=[Depends(auth.require_admin)])
+# Every shopkeeper route is added to this router. Each one takes  shop_id: auth.ShopId,
+# which answers 401 without a valid login and is the ONLY source of the shop it works on.
+admin = APIRouter()
 
 
 def _raise_friendly(error: Exception, log_text: str, message: str) -> NoReturn:
@@ -144,9 +140,12 @@ def _raise_friendly(error: Exception, log_text: str, message: str) -> NoReturn:
     raise HTTPException(status_code=500, detail=message)
 
 
-def _shop() -> dict:
-    """The shop details printed at the top of every bill."""
-    return {"name": SHOP_NAME, "address": SHOP_ADDRESS, "phone": SHOP_PHONE}
+def _shop(shop_id: int) -> dict:
+    """The shop details printed at the top of every bill (name, address, phone)."""
+    shop = db.get_shop(shop_id)
+    if shop is None:
+        raise HTTPException(status_code=401, detail="Please log in.")
+    return {"name": shop["name"], "address": shop["address"], "phone": shop["phone"]}
 
 
 def _public_base(request: Request) -> str:
@@ -176,44 +175,11 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/api/admin/login")
-def login(request: LoginRequest, http_request: Request, response: Response) -> dict:
-    """
-    Checks the password and, if it is right, sets the login cookie (signed,
-    HTTP-only, valid for 7 days). Too many tries from one address get a 429.
-    """
-    if not auth.login_limiter.allow(auth.client_ip(http_request)):
-        raise HTTPException(status_code=429, detail="Too many tries. Please wait a few minutes.")
-    if not auth.password_is_correct(request.password):
-        raise HTTPException(status_code=401, detail="Wrong password.")
-    auth.set_login_cookie(http_request, response)
-    return {"ok": True}
-
-
-@app.post("/api/admin/logout")
-def logout(response: Response) -> dict:
-    """Removes the login cookie. Safe to call when not logged in."""
-    auth.clear_login_cookie(response)
-    return {"ok": True}
-
-
-@app.get("/api/admin/status")
-def login_status(http_request: Request) -> dict:
-    """Open to everyone: says whether this browser is logged in (the login page uses it to skip itself)."""
-    return {"logged_in": auth.token_is_valid(http_request.cookies.get(auth.COOKIE_NAME))}
-
-
-@admin.get("/api/admin/session")
-def session() -> dict:
-    """The website asks this to know if the shopkeeper is logged in (401 means no)."""
-    return {"ok": True}
-
-
 @admin.post("/api/chat")
-def chat(request: ChatRequest) -> dict:
+def chat(request: ChatRequest, shop_id: auth.ShopId) -> dict:
     """Runs one shopkeeper message through the graph. May return drafts to approve."""
     try:
-        return service.chat(request.message.strip(), request.thread_id, request.language)
+        return service.chat(shop_id, request.message.strip(), request.thread_id, request.language)
     except Exception as error:
         _raise_friendly(error, "Chat failed", "Something went wrong. Please try again in a moment.")
 
@@ -229,7 +195,7 @@ async def reject_huge_voice_uploads(request: Request, call_next):  # type: ignor
     # Photo uploads: /api/admin/products/12/image and /api/admin/categories/3/image
     is_photo = request.method == "POST" and path.startswith("/api/admin/") and path.endswith("/image")
     if is_voice or is_photo:
-        if not auth.token_is_valid(request.cookies.get(auth.COOKIE_NAME)):
+        if auth.session_shop_id(request) is None:
             return JSONResponse(status_code=401, content={"detail": "Please log in."})
         declared = int(request.headers.get("content-length") or 0)
         limit = MAX_AUDIO_BYTES if is_voice else MAX_UPLOAD_BYTES
@@ -243,7 +209,7 @@ def _event(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, default=str) + "\n"
 
 
-def _voice_events(transcript: Transcript, thread_id: str, language: str) -> Iterator[str]:
+def _voice_events(shop_id: int, transcript: Transcript, thread_id: str, language: str) -> Iterator[str]:
     """
     The two steps of a voice note, sent as they finish:
       1. {"event": "transcript", ...} as soon as the words are known,
@@ -253,7 +219,7 @@ def _voice_events(transcript: Transcript, thread_id: str, language: str) -> Iter
     """
     yield _event({"event": "transcript", "transcript": transcript.text, "provider": transcript.provider})
     try:
-        result = service.chat(transcript.text, thread_id, language)
+        result = service.chat(shop_id, transcript.text, thread_id, language)
     except Exception as error:  # noqa: BLE001 - the website gets a short code, details go to the log
         logger.exception("Voice note failed after transcription")
         yield _event({"event": "error", "code": "busy" if is_rate_limit_error(error) else "server"})
@@ -263,6 +229,7 @@ def _voice_events(transcript: Transcript, thread_id: str, language: str) -> Iter
 
 @admin.post("/api/voice")
 def voice(
+    shop_id: auth.ShopId,
     audio: UploadFile = File(...),
     thread_id: str = Form(..., min_length=1, max_length=100),
     language: str = Form(DEFAULT_LANGUAGE),
@@ -283,15 +250,15 @@ def voice(
     except SpeechError as error:
         status = {"no_speech": 422, "busy": 429}.get(error.code, 503)
         raise HTTPException(status_code=status, detail=error.code)
-    return StreamingResponse(_voice_events(transcript, thread_id, language), media_type="application/x-ndjson")
+    return StreamingResponse(_voice_events(shop_id, transcript, thread_id, language), media_type="application/x-ndjson")
 
 
 @admin.post("/api/reminders/decision")
-def reminder_decision(request: DecisionRequest) -> dict:
+def reminder_decision(request: DecisionRequest, shop_id: auth.ShopId) -> dict:
     """Resumes the paused graph with approve or reject for each reminder."""
     try:
         decisions = [decision.model_dump() for decision in request.decisions]
-        return service.resume(request.thread_id, decisions, request.language)
+        return service.resume(shop_id, request.thread_id, decisions, request.language)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error))
     except Exception as error:
@@ -299,22 +266,22 @@ def reminder_decision(request: DecisionRequest) -> dict:
 
 
 @admin.get("/api/customers")
-def list_customers() -> list[dict]:
+def list_customers(shop_id: auth.ShopId) -> list[dict]:
     """All customers with balance, phone and last payment, biggest balance first."""
-    return db.get_all_customers()
+    return db.get_all_customers(shop_id)
 
 
 @admin.get("/api/customers/{name}")
-def customer_detail(name: str) -> dict:
+def customer_detail(name: str, shop_id: auth.ShopId) -> dict:
     """
     One customer's full overview: contact details and balance (summary),
     totals, the day by day udhaar and payments (daily), and every
     transaction with the balance after it (history, newest first).
     """
-    summary = db.get_customer_summary(name)
+    summary = db.get_customer_summary(shop_id, name)
     if summary is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
-    overview = summarize_customer(db.get_history(summary["id"], limit=1000))
+    overview = summarize_customer(db.get_history(shop_id, summary["id"], limit=1000))
     return {
         "summary": summary,
         "totals": overview["totals"],
@@ -327,6 +294,7 @@ def customer_detail(name: str) -> dict:
 def customer_bill(
     customer_id: int,
     request: Request,
+    shop_id: auth.ShopId,
     start: date | None = None,
     end: date | None = None,
     language: str = DEFAULT_LANGUAGE,
@@ -341,14 +309,14 @@ def customer_bill(
     """
     if start and end and start > end:
         raise HTTPException(status_code=422, detail="The start date must not be after the end date.")
-    data = db.get_bill_data(customer_id, start, end)  # one database connection for the whole bill
+    data = db.get_bill_data(shop_id, customer_id, start, end)  # one database connection for the whole bill
     if data is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
     today = now_ist().date()
-    bill = build_bill(_shop(), data["customer"], data["transactions"], data["previous_balance"], start, end, today)
+    bill = build_bill(_shop(shop_id), data["customer"], data["transactions"], data["previous_balance"], start, end, today)
 
     # The public link shows exactly this bill: this customer and these dates
-    token = make_bill_token(customer_id, start, end or today, today)
+    token = make_bill_token(shop_id, customer_id, start, end or today, today)
     link = bill_link(_public_base(request), token)
     text = bill_message(bill, link, clean_language(language))
     phone = normalize_phone(data["customer"]["phone"])
@@ -360,64 +328,72 @@ def customer_bill(
 def public_bill(token: str) -> dict:
     """
     The read only bill behind the "View full bill" link. Open to everyone who has the
-    link, because the link itself is the key: a signed token for ONE customer and
+    link is the key: a signed token for ONE shop, ONE customer and
     ONE date range, valid for 30 days. It can show nothing else.
     """
     claims = read_bill_token(token)
     if claims is None:
         raise HTTPException(status_code=404, detail="This bill link is not valid or has expired.")
-    data = db.get_bill_data(claims["customer_id"], claims["start"], claims["end"])
+    shop_id = claims["shop_id"]
+    if shop_id is None:
+        # A link sent before the multi shop change: those bills all belong to the first shop
+        first_shop = db.get_shop_by_slug(FIRST_SHOP_SLUG)
+        shop_id = first_shop["id"] if first_shop else None
+    data = db.get_bill_data(shop_id, claims["customer_id"], claims["start"], claims["end"]) if shop_id else None
     if data is None:
         raise HTTPException(status_code=404, detail="This bill link is not valid or has expired.")
     return build_bill(
-        _shop(), data["customer"], data["transactions"], data["previous_balance"],
+        _shop(shop_id), data["customer"], data["transactions"], data["previous_balance"],
         claims["start"], claims["end"], claims["bill_date"],
     )
 
 
 @admin.get("/api/stats/daily")
-def daily_stats(days: int = 14) -> dict:
+def daily_stats(shop_id: auth.ShopId, days: int = 14) -> dict:
     """Udhaar given, payments received and total outstanding for each of the last days."""
     days = max(7, min(days, 90))
-    series = build_daily_series(db.get_daily_totals(), days, now_ist().date())
+    series = build_daily_series(db.get_daily_totals(shop_id), days, now_ist().date())
     return {"days": days, "series": series}
 
 
 @admin.get("/api/admin/stats/orders")
-def orders_stats(days: int = 14) -> dict:
+def orders_stats(shop_id: auth.ShopId, days: int = 14) -> dict:
     """
     Orders per day (how many and their value, by Indian date, cancelled ones left out)
     for the last days, plus the stat cards: orders in the range, total value, average
     value and how many new orders are waiting.
     """
     days = max(7, min(days, 90))
-    series = orders_per_day(db.get_recent_order_totals(120), days, now_ist().date())
-    new_orders = db.count_orders_by_status().get("new", 0)
+    series = orders_per_day(db.get_recent_order_totals(shop_id, 120), days, now_ist().date())
+    new_orders = db.count_orders_by_status(shop_id).get("new", 0)
     return {"days": days, "series": series, "summary": summarize_orders(series, new_orders)}
 
 
 @admin.get("/api/dues/top")
-def top_dues(limit: int = 5) -> list[dict]:
+def top_dues(shop_id: auth.ShopId, limit: int = 5) -> list[dict]:
     """The customers who owe the most."""
-    return db.get_top_dues(max(1, min(limit, 50)))
+    return db.get_top_dues(shop_id, max(1, min(limit, 50)))
 
 
 @admin.get("/api/overdue")
-def overdue() -> list[dict]:
-    """Customers who owe money and have not paid for OVERDUE_DAYS days."""
-    return [_with_overdue_days(c) for c in db.get_overdue_customers(OVERDUE_DAYS)]
+def overdue(shop_id: auth.ShopId) -> list[dict]:
+    """Customers who owe money and have not paid for the shop's overdue_days (a setting)."""
+    shop = db.get_shop(shop_id)
+    if shop is None:
+        raise HTTPException(status_code=401, detail="Please log in.")
+    return [_with_overdue_days(c) for c in db.get_overdue_customers(shop_id, shop["overdue_days"])]
 
 
 @admin.get("/api/reminders")
-def reminders() -> list[dict]:
+def reminders(shop_id: auth.ShopId) -> list[dict]:
     """Reminder history with status, newest first."""
-    return db.list_reminders()
+    return db.list_reminders(shop_id)
 
 
 @admin.put("/api/customers/{customer_id}/phone")
-def update_customer_phone(customer_id: int, request: PhoneRequest) -> dict:
+def update_customer_phone(customer_id: int, request: PhoneRequest, shop_id: auth.ShopId) -> dict:
     """Saves a customer's phone number after checking it."""
-    if db.get_customer_by_id(customer_id) is None:
+    if db.get_customer_by_id(shop_id, customer_id) is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
     phone = normalize_phone(request.phone)
     if phone is None:
@@ -425,23 +401,24 @@ def update_customer_phone(customer_id: int, request: PhoneRequest) -> dict:
             status_code=422,
             detail="Invalid number. Use 10 digits starting with 6, 7, 8 or 9.",
         )
-    db.update_phone(customer_id, phone)
+    db.update_phone(shop_id, customer_id, phone)
     return {"id": customer_id, "phone": phone}
 
 
 @admin.put("/api/customers/{customer_id}/address")
-def update_customer_address(customer_id: int, request: AddressRequest) -> dict:
+def update_customer_address(customer_id: int, request: AddressRequest, shop_id: auth.ShopId) -> dict:
     """Saves (or clears) a customer's address."""
-    if db.get_customer_by_id(customer_id) is None:
+    if db.get_customer_by_id(shop_id, customer_id) is None:
         raise HTTPException(status_code=404, detail="Customer not found.")
-    db.update_address(customer_id, request.address)
-    saved = db.get_customer_by_id(customer_id)
+    db.update_address(shop_id, customer_id, request.address)
+    saved = db.get_customer_by_id(shop_id, customer_id)
     return {"id": customer_id, "address": saved["address"]}
 
 
 # ======================================================================
 # Add the routers (must happen BEFORE the website is mounted below)
 # ======================================================================
+app.include_router(owner_router)
 app.include_router(admin)
 app.include_router(public_shop_router)
 app.include_router(admin_shop_router)
@@ -450,6 +427,20 @@ app.include_router(admin_shop_router)
 # ======================================================================
 # The website (must be added AFTER all /api routes)
 # ======================================================================
+@app.get("/s/{slug}", include_in_schema=False)
+@app.get("/s/{slug}/", include_in_schema=False)
+def shop_page(slug: str) -> Response:
+    """
+    Every /s/<shop id> address is the same page (the customer shop). It reads the Shop ID from
+    the address and asks the API for that shop, and shows its own "Shop not found" page when
+    there is none. So this route needs no database and works for any Shop ID.
+    """
+    page = FRONTEND_DIR / "s" / "index.html"
+    if not page.exists():
+        raise HTTPException(status_code=404, detail="The website has not been built.")
+    return FileResponse(page, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
 class ExportedSiteFiles(StaticFiles):
     """
     Serves the exported website. Next.js asks for prefetch files named like
@@ -461,6 +452,11 @@ class ExportedSiteFiles(StaticFiles):
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         """Normal lookup first, then the folder version of the prefetch file name."""
+        # Files next to a shop page: /s/<shop id>/__next.s.__PAGE__.txt is the file of /s/
+        # (the Shop ID is only in the address, there is no folder for it)
+        pieces = path.replace("\\", "/").split("/")
+        if len(pieces) >= 3 and pieces[0] == "s" and pieces[2].startswith("__next"):
+            path = "/".join(["s", *pieces[2:]])
         response = await super().get_response(path, scope)
         folder, name = os.path.split(path)  # works with / and \ (Windows)
         if response.status_code == 404 and name.startswith("__next.") and name.endswith(".txt"):

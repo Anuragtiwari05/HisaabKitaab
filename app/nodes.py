@@ -13,7 +13,6 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langgraph.types import interrupt
 
 from app import database as db
-from app.config import OVERDUE_DAYS, SHOP_NAME
 from app.formatting import IST, days_since, format_rupees
 from app.i18n import LANGUAGE_NAMES, clean_language, t
 from app.llm import ask_structured, get_llm, message_text
@@ -47,6 +46,16 @@ HISTORY_LIMIT = 12  # how many recent messages the answer agent sees
 def _lang(state: GraphState) -> str:
     """The language chosen for this conversation (English if none)."""
     return clean_language(state.get("language"))
+
+
+def _shop_id(state: GraphState) -> int:
+    """The shop this conversation belongs to. The API always puts it in the state; nothing runs without it."""
+    return state["shop_id"]
+
+
+def _shop(state: GraphState) -> dict:
+    """The shop's settings (name, overdue_days...) from the database, with safe defaults if it is gone."""
+    return db.get_shop(_shop_id(state)) or {"name": "the shop", "overdue_days": 30}
 
 
 def _reply(text: str) -> dict:
@@ -212,7 +221,7 @@ def extract_entries(state: GraphState) -> dict:
     extracted = result.entries if result else []
     entries = [Entry(**e.model_dump()) for e in extracted]
     # Read the shop's prices once (one database call), and only if some entry needs them
-    products = load_shop_products() if any(needs_price_lookup(entry) for entry in entries) else None
+    products = load_shop_products(_shop_id(state)) if any(needs_price_lookup(entry) for entry in entries) else None
     entries = [fill_amount_from_prices(entry, products) for entry in entries]
     return {"entries": [entry.model_dump() for entry in entries]}
 
@@ -272,19 +281,19 @@ def ask_clarification(state: GraphState) -> dict:
 # ======================================================================
 # 5. save_entries (plain Python, no AI)
 # ======================================================================
-def _save_one_entry(entry: dict, language: str) -> str:
-    """Saves one entry in the database and returns one reply line for it."""
+def _save_one_entry(shop_id: int, entry: dict, language: str) -> str:
+    """Saves one entry in this shop's ledger and returns one reply line for it."""
     name = entry["customer_name"]
     phone = normalize_phone(entry.get("phone"))
-    customer = db.find_customer(name)
+    customer = db.find_customer(shop_id, name)
     is_new = customer is None
     if is_new:
-        customer = db.add_customer(name, phone)
+        customer = db.add_customer(shop_id, name, phone)
     elif phone and not customer["phone"]:
-        db.update_phone(customer["id"], phone)
+        db.update_phone(shop_id, customer["id"], phone)
 
-    db.add_transaction(customer["id"], entry["type"], entry["amount"], format_items(entry.get("items") or []))
-    balance = db.get_customer_summary(name)["balance"]
+    db.add_transaction(shop_id, customer["id"], entry["type"], entry["amount"], format_items(entry.get("items") or []))
+    balance = db.get_customer_summary(shop_id, name)["balance"]
 
     amount = format_rupees(entry["amount"])
     saved = t("credit_saved" if entry["type"] == "credit" else "payment_saved", language, amount=amount)
@@ -305,7 +314,7 @@ def _save_one_entry(entry: dict, language: str) -> str:
 def save_entries(state: GraphState) -> dict:
     """Step 5: saves every entry and replies with the updated balances."""
     language = _lang(state)
-    lines = [_save_one_entry(entry, language) for entry in state["entries"]]
+    lines = [_save_one_entry(_shop_id(state), entry, language) for entry in state["entries"]]
     return _reply(t("saved_header", language) + "\n" + "\n".join(lines))
 
 
@@ -329,7 +338,7 @@ def answer_agent(state: GraphState) -> dict:
     language = _lang(state)
     window = trim_history(state["messages"])
     model = get_llm().bind_tools(TOOLS)
-    system = AGENT_SYSTEM.format(shop=SHOP_NAME, language=LANGUAGE_NAMES[language])
+    system = AGENT_SYSTEM.format(shop=_shop(state)["name"], language=LANGUAGE_NAMES[language])
     response = model.invoke([SystemMessage(content=system)] + window)
     update: dict = {"messages": [response]}
     if not response.tool_calls:
@@ -353,10 +362,10 @@ def update_phone(state: GraphState) -> dict:
     phone = normalize_phone(result.phone)
     if phone is None:
         return _reply(t("phone_invalid", language, phone=result.phone))
-    customer = db.find_customer(clean_customer_name(result.customer_name))
+    customer = db.find_customer(_shop_id(state), clean_customer_name(result.customer_name))
     if customer is None:
         return _reply(t("phone_no_customer", language, name=result.customer_name))
-    db.update_phone(customer["id"], phone)
+    db.update_phone(_shop_id(state), customer["id"], phone)
     return _reply(t("phone_saved", language, name=customer["name"], phone=phone))
 
 
@@ -364,8 +373,8 @@ def update_phone(state: GraphState) -> dict:
 # 8. find_overdue (plain Python, no AI)
 # ======================================================================
 def find_overdue(state: GraphState) -> dict:
-    """Step 8: finds customers who owe money and have not paid for OVERDUE_DAYS."""
-    customers = db.get_overdue_customers(OVERDUE_DAYS)
+    """Step 8: finds customers who owe money and have not paid for the shop's overdue_days."""
+    customers = db.get_overdue_customers(_shop_id(state), _shop(state)["overdue_days"])
     overdue = [
         {
             "id": c["id"],
@@ -400,6 +409,8 @@ def draft_reminders(state: GraphState) -> dict:
     and builds a wa.me link. Customers without a valid phone are skipped.
     """
     language = _lang(state)
+    shop_id = _shop_id(state)
+    shop_name = _shop(state)["name"]
     # normalize_phone also accepts older numbers saved without the 91 prefix
     with_phone = [{**c, "phone": normalize_phone(c["phone"])} for c in state["overdue"] if normalize_phone(c["phone"])]
     skipped = [c["name"] for c in state["overdue"] if not normalize_phone(c["phone"])]
@@ -410,7 +421,7 @@ def draft_reminders(state: GraphState) -> dict:
             SystemMessage(content=system),
             HumanMessage(
                 content=(
-                    f"Shop: {SHOP_NAME}\nCustomer: {c['name']}\nPending amount: {format_rupees(c['balance'])}\n"
+                    f"Shop: {shop_name}\nCustomer: {c['name']}\nPending amount: {format_rupees(c['balance'])}\n"
                     f"Days since last payment: {c['days_overdue']}"
                 )
             ),
@@ -425,7 +436,7 @@ def draft_reminders(state: GraphState) -> dict:
         last_payment = customer.get("last_payment")
         # The polite sentence comes from the AI; the shop name and the bold balance are added by messages.py
         text = reminder_message(
-            SHOP_NAME,
+            shop_name,
             message_text(response) or fallback,
             customer["balance"],
             date.fromisoformat(last_payment) if last_payment else None,
@@ -433,7 +444,7 @@ def draft_reminders(state: GraphState) -> dict:
         )
         reminders.append(
             {
-                "reminder_id": db.add_reminder(customer["id"], text),
+                "reminder_id": db.add_reminder(shop_id, customer["id"], text),
                 "customer_id": customer["id"],
                 "customer_name": customer["name"],
                 "phone": customer["phone"],
@@ -489,7 +500,7 @@ def approval(state: GraphState) -> dict:
     chosen = approved_ids(decisions, {r["reminder_id"] for r in reminders})
     for reminder in reminders:
         status = "approved" if reminder["reminder_id"] in chosen else "rejected"
-        db.update_reminder_status(reminder["reminder_id"], status)
+        db.update_reminder_status(_shop_id(state), reminder["reminder_id"], status)
     return {"approved": chosen}
 
 
@@ -507,10 +518,10 @@ def _result(reminder: dict, status: str, detail: str, link: str | None = None) -
     }
 
 
-def _send_one(reminder: dict, language: str) -> dict:
-    """Handles one APPROVED reminder: sends it, or gives a wa.me link."""
+def _send_one(shop_id: int, shop_name: str, reminder: dict, language: str) -> dict:
+    """Handles one APPROVED reminder of this shop: sends it, or gives a wa.me link."""
     if not is_valid_stored_number(reminder["phone"]):
-        db.update_reminder_status(reminder["reminder_id"], "failed")
+        db.update_reminder_status(shop_id, reminder["reminder_id"], "failed")
         return _result(reminder, "failed", t("res_invalid_phone", language))
 
     if not cloud_api_configured():
@@ -518,12 +529,12 @@ def _send_one(reminder: dict, language: str) -> dict:
         return _result(reminder, "approved", t("res_link", language), reminder["link"])
 
     outcome = send_template_message(
-        reminder["phone"], reminder["customer_name"], format_rupees(reminder["amount"]), SHOP_NAME
+        reminder["phone"], reminder["customer_name"], format_rupees(reminder["amount"]), shop_name
     )
     if outcome.ok:
-        db.update_reminder_status(reminder["reminder_id"], "sent")
+        db.update_reminder_status(shop_id, reminder["reminder_id"], "sent")
         return _result(reminder, "sent", t("res_sent", language))
-    db.update_reminder_status(reminder["reminder_id"], "failed")
+    db.update_reminder_status(shop_id, reminder["reminder_id"], "failed")
     return _result(reminder, "failed", t("res_failed_link", language, reason=outcome.detail), reminder["link"])
 
 
@@ -541,9 +552,11 @@ def send_whatsapp(state: GraphState) -> dict:
         return _reply(note or t("no_reminders", language))
 
     results = []
+    shop_id = _shop_id(state)
+    shop_name = _shop(state)["name"]
     for reminder in reminders:
         if reminder["reminder_id"] in approved:
-            results.append(_send_one(reminder, language))
+            results.append(_send_one(shop_id, shop_name, reminder, language))
         else:
             results.append(_result(reminder, "rejected", t("res_rejected", language)))
 

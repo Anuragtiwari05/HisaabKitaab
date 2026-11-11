@@ -176,16 +176,16 @@ def _static_item_cost(name: str, quantity: float | None, unit: str | None) -> in
 # ======================================================================
 # Shop products (the prices set on the Products page)
 # ======================================================================
-def load_shop_products() -> list[dict]:
+def load_shop_products(shop_id: int) -> list[dict]:
     """
-    Reads the shop's products from the database, in shop order.
+    Reads the products of ONE shop from the database, in shop order.
     If the database cannot be reached it returns an empty list, so the
     built-in price list still works.
     """
     from app import database as db  # imported here so the matching code needs no database
 
     try:
-        return list(db.list_all_products())
+        return list(db.list_all_products(shop_id))
     except Exception:  # noqa: BLE001 - a price lookup must never break the chat
         logger.warning("Could not read shop products, using the built-in price list", exc_info=True)
         return []

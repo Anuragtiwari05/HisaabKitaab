@@ -1,11 +1,13 @@
 # shop_api.py
-# Job of this file: the web routes of the online shop.
+# Job of this file: the web routes of the online shops (every shop has its own Shop ID, the slug).
 #   public_shop_router: open to everyone (the customer shop)
-#       GET  /api/shop/catalogue   categories and products for the shop page
-#       GET  /api/images/{id}      a product or category photo (cached for 30 days)
-#       POST /api/orders           place an order, get the WhatsApp link back
-#   admin_shop_router: only with the shopkeeper's login cookie
-#       products, categories and orders (the /admin/products and /admin/orders pages)
+#       GET  /api/shops/{slug}            the shop's public details (404 when there is no such shop)
+#       GET  /api/shops/{slug}/catalogue  categories and products for the shop page
+#       POST /api/shops/{slug}/orders     place an order, get the WhatsApp link back
+#       GET  /api/images/{id}             a product or category photo (cached for 30 days)
+#   admin_shop_router: only with the shop owner's login cookie
+#       products, categories and orders (the /admin/products and /admin/orders pages).
+#       These routes never take a shop from the request: the shop_id comes from the login cookie.
 # The rules (pricing, messages, khata) live in orders.py. This file only
 # turns web requests into those calls and errors into HTTP answers.
 
@@ -13,7 +15,7 @@ import logging
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -21,7 +23,7 @@ from app import auth
 from app import database as db
 from app import image_ai, orders, pexels
 from app.delivery import delivery_status
-from app.config import FREE_DELIVERY_ABOVE, SHOP_NAME
+from app import shops
 from app.images import MAX_UPLOAD_BYTES, ImageRejected, process_image, validate_upload
 from app.prices import product_keywords
 from app.static_images import static_image_url
@@ -29,7 +31,7 @@ from app.static_images import static_image_url
 logger = logging.getLogger(__name__)
 
 public_shop_router = APIRouter()
-admin_shop_router = APIRouter(dependencies=[Depends(auth.require_admin)])
+admin_shop_router = APIRouter()
 
 # At most 20 orders per hour from one IP address (on top of 5 per phone number),
 # so one person cannot flood the shop with orders using many phone numbers
@@ -90,6 +92,8 @@ class ProductCreate(BaseModel):
     name: Name80
     price: int = Field(ge=1, le=1_000_000)
     unit: Unit30
+    # How many are in stock. Empty means: the shopkeeper does not count this product.
+    stock_quantity: int | None = Field(default=None, ge=0, le=1_000_000)
 
 
 class ProductUpdate(BaseModel):
@@ -102,6 +106,8 @@ class ProductUpdate(BaseModel):
     unit: Unit30 | None = None
     is_available: bool | None = None
     category_id: int | None = None
+    # null clears the count (the product is not counted any more); a number sets it
+    stock_quantity: int | None = Field(default=None, ge=0, le=1_000_000)
 
 
 class MoveRequest(BaseModel):
@@ -126,6 +132,8 @@ def _error(status: int, detail: str, **extra: object) -> JSONResponse:
 
 # The two fields that may be cleared (an empty text then means "no translation")
 TRANSLATION_FIELDS = ("name_hi", "name_mr")
+# A field that really can be null: no stock count
+NULLABLE_FIELDS = ("stock_quantity",)
 
 
 def _clean_changes(values: dict) -> dict:
@@ -137,8 +145,16 @@ def _clean_changes(values: dict) -> dict:
     return {
         key: ((value or None) if key in TRANSLATION_FIELDS else value)
         for key, value in values.items()
-        if value is not None or key in TRANSLATION_FIELDS
+        if value is not None or key in TRANSLATION_FIELDS or key in NULLABLE_FIELDS
     }
+
+
+def _shop_by_slug(slug: str) -> dict:
+    """The shop with this Shop ID, or a 404 whose detail is "shop_not_found" (the website shows its own page for it)."""
+    shop = None if shops.slug_problem(shops.clean_slug(slug)) else db.get_shop_by_slug(shops.clean_slug(slug))
+    if shop is None:
+        raise HTTPException(status_code=404, detail="shop_not_found")
+    return shop
 
 
 def _not_found(what: str) -> HTTPException:
@@ -149,15 +165,27 @@ def _not_found(what: str) -> HTTPException:
 # ======================================================================
 # Public: the customer shop
 # ======================================================================
-@public_shop_router.get("/api/shop/catalogue")
-def shop_catalogue() -> dict:
+@public_shop_router.get("/api/shops/{slug}")
+def shop_details(slug: str) -> dict:
+    """The public details of a shop: what the website needs to greet a customer."""
+    shop = _shop_by_slug(slug)
+    return {
+        "slug": shop["slug"], "name": shop["name"], "address": shop["address"], "phone": shop["phone"],
+        "free_delivery_above": shop["free_delivery_above"],
+    }
+
+
+@public_shop_router.get("/api/shops/{slug}/catalogue")
+def shop_catalogue(slug: str) -> dict:
     """
     What the customer shop shows: the shop name and every category that has
     products, each product with its price, unit, stock and Hinglish search
     keywords. Out of stock products are included (they are shown greyed out).
     """
+    shop = _shop_by_slug(slug)
+    full_catalogue = db.get_catalogue(shop["id"])
     categories = []
-    for category in db.get_catalogue():
+    for category in full_catalogue:
         if not category["products"]:
             continue  # an empty category is not shown to customers
         products = [
@@ -192,15 +220,15 @@ def shop_catalogue() -> dict:
     # Pexels asks every app that shows its photos to link to Pexels, so the shop footer needs to know
     pexels_credit = any(
         item.get("image_source") == "pexels"
-        for category in db.get_catalogue()
+        for category in full_catalogue
         for item in [category, *category["products"]]
     )
     return {
-        "shop": {"name": SHOP_NAME},
+        "shop": {"slug": shop["slug"], "name": shop["name"]},
         "categories": categories,
         "pexels_credit": pexels_credit,
         # The one free delivery amount (0 means no offer). The banner, cart and checkout read it from here.
-        "free_delivery_above": FREE_DELIVERY_ABOVE,
+        "free_delivery_above": shop["free_delivery_above"],
     }
 
 
@@ -224,15 +252,17 @@ def serve_image(image_id: int, request: Request) -> Response:
     return Response(content=bytes(image["data"]), media_type=image["content_type"], headers=headers)
 
 
-@public_shop_router.post("/api/orders")
-def place_order(request: OrderRequest, http_request: Request) -> JSONResponse:
+@public_shop_router.post("/api/shops/{slug}/orders")
+def place_order(slug: str, request: OrderRequest, http_request: Request) -> JSONResponse:
     """
-    Places an order. The server prices every item from the database (the
-    browser's prices are never trusted), saves the order and returns
+    Places an order in the shop with this Shop ID. The server prices every item from that
+    shop's database rows (the browser's prices are never trusted; a product of another shop
+    counts as removed), saves the order and returns
     {order_id, total, items, whatsapp_url}. Other answers:
       422 a form field is wrong (with "field"), 409 the cart changed (with "changes"),
       429 too many orders.
     """
+    shop = _shop_by_slug(slug)
     if not order_ip_limiter.allow(auth.client_ip(http_request)):
         return _error(429, "too_many_orders")
 
@@ -245,7 +275,7 @@ def place_order(request: OrderRequest, http_request: Request) -> JSONResponse:
         "note": request.note,
     }
     try:
-        result = orders.place_order(cart, customer)
+        result = orders.place_order(shop, cart, customer)
     except orders.OrderInvalid as error:
         return _error(422, error.message, field=error.field)
     except orders.CartChanged as error:
@@ -262,7 +292,7 @@ def place_order(request: OrderRequest, http_request: Request) -> JSONResponse:
             "total": result["total"],
             "items": result["items"],
             "whatsapp_url": result["whatsapp_url"],
-            "delivery": delivery_status(result["total"], FREE_DELIVERY_ABOVE),
+            "delivery": delivery_status(result["total"], shop["free_delivery_above"]),
         }
     )
 
@@ -271,7 +301,7 @@ def place_order(request: OrderRequest, http_request: Request) -> JSONResponse:
 # Admin: products and categories
 # ======================================================================
 @admin_shop_router.get("/api/admin/catalogue")
-def admin_catalogue() -> list[dict]:
+def admin_catalogue(shop_id: auth.ShopId) -> list[dict]:
     """
     Every category (even empty ones) with all its products, available or not.
     Each product also gets its Hinglish search keywords, for the search box.
@@ -281,29 +311,36 @@ def admin_catalogue() -> list[dict]:
             **category,
             "static_image_url": static_image_url("category", category["name"]),
             "products": [
-                {**p, "keywords": product_keywords(p), "static_image_url": static_image_url("product", p["name"])}
+                {
+                    **p,
+                    # The shopkeeper sees the switch they set; sold_out is true when the stock count reached 0
+                    "is_available": p["switched_on"],
+                    "sold_out": p["stock_quantity"] is not None and p["stock_quantity"] <= 0,
+                    "keywords": product_keywords(p),
+                    "static_image_url": static_image_url("product", p["name"]),
+                }
                 for p in category["products"]
             ],
         }
-        for category in db.get_catalogue()
+        for category in db.get_catalogue(shop_id)
     ]
 
 
 @admin_shop_router.post("/api/admin/categories")
-def create_category(request: CategoryCreate) -> dict:
+def create_category(request: CategoryCreate, shop_id: auth.ShopId) -> dict:
     """Adds a category at the end of the list."""
     try:
-        return db.add_category(request.name, request.emoji)
+        return db.add_category(shop_id, request.name, request.emoji)
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=409, detail="A category with this name already exists.")
 
 
 @admin_shop_router.patch("/api/admin/categories/{category_id}")
-def edit_category(category_id: int, request: CategoryUpdate) -> dict:
+def edit_category(category_id: int, request: CategoryUpdate, shop_id: auth.ShopId) -> dict:
     """Renames a category and/or changes its emoji."""
     changes = _clean_changes(request.model_dump(exclude_unset=True))
     try:
-        category = db.update_category(category_id, changes)
+        category = db.update_category(shop_id, category_id, changes)
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=409, detail="A category with this name already exists.")
     if category is None:
@@ -312,17 +349,17 @@ def edit_category(category_id: int, request: CategoryUpdate) -> dict:
 
 
 @admin_shop_router.post("/api/admin/categories/{category_id}/move")
-def move_category(category_id: int, request: MoveRequest) -> dict:
+def move_category(category_id: int, request: MoveRequest, shop_id: auth.ShopId) -> dict:
     """Moves a category one place up or down."""
-    if not db.move_category(category_id, request.direction):
+    if not db.move_category(shop_id, category_id, request.direction):
         raise _not_found("Category")
     return {"ok": True}
 
 
 @admin_shop_router.delete("/api/admin/categories/{category_id}")
-def remove_category(category_id: int) -> dict:
+def remove_category(category_id: int, shop_id: auth.ShopId) -> dict:
     """Deletes a category, but only when it has no products (409 otherwise)."""
-    outcome = db.delete_category(category_id)
+    outcome = db.delete_category(shop_id, category_id)
     if outcome == "not_found":
         raise _not_found("Category")
     if outcome == "has_products":
@@ -331,39 +368,39 @@ def remove_category(category_id: int) -> dict:
 
 
 @admin_shop_router.post("/api/admin/products")
-def create_product(request: ProductCreate) -> dict:
+def create_product(request: ProductCreate, shop_id: auth.ShopId) -> dict:
     """Adds a product at the end of its category."""
-    product = db.add_product(request.category_id, request.name, request.price, request.unit)
+    product = db.add_product(shop_id, request.category_id, request.name, request.price, request.unit, request.stock_quantity)
     if product is None:
         raise _not_found("Category")
     return product
 
 
 @admin_shop_router.patch("/api/admin/products/{product_id}")
-def edit_product(product_id: int, request: ProductUpdate) -> dict:
+def edit_product(product_id: int, request: ProductUpdate, shop_id: auth.ShopId) -> dict:
     """Changes the name, price, unit, stock or category of a product."""
-    changes = request.model_dump(exclude_unset=True)
     changes = _clean_changes(request.model_dump(exclude_unset=True))
-    if "category_id" in changes and not any(c["id"] == changes["category_id"] for c in db.list_categories()):
+    # The new category must be one of THIS shop's categories
+    if "category_id" in changes and not any(c["id"] == changes["category_id"] for c in db.list_categories(shop_id)):
         raise _not_found("Category")
-    product = db.update_product(product_id, changes)
+    product = db.update_product(shop_id, product_id, changes)
     if product is None:
         raise _not_found("Product")
     return product
 
 
 @admin_shop_router.post("/api/admin/products/{product_id}/move")
-def move_product(product_id: int, request: MoveRequest) -> dict:
+def move_product(product_id: int, request: MoveRequest, shop_id: auth.ShopId) -> dict:
     """Moves a product one place up or down inside its category."""
-    if not db.move_product(product_id, request.direction):
+    if not db.move_product(shop_id, product_id, request.direction):
         raise _not_found("Product")
     return {"ok": True}
 
 
 @admin_shop_router.delete("/api/admin/products/{product_id}")
-def remove_product(product_id: int) -> dict:
+def remove_product(product_id: int, shop_id: auth.ShopId) -> dict:
     """Deletes a product. Old orders keep their own copy of its name and price."""
-    if not db.delete_product(product_id):
+    if not db.delete_product(shop_id, product_id):
         raise _not_found("Product")
     return {"ok": True}
 
@@ -385,7 +422,7 @@ def _pexels_error(error: Exception) -> JSONResponse:
     return _error(status, f"pexels_{code}")
 
 
-def _upload_photo(kind: str, item_id: int, file: UploadFile) -> JSONResponse:
+def _upload_photo(shop_id: int, kind: str, item_id: int, file: UploadFile) -> JSONResponse:
     """Checks, resizes and saves an uploaded photo for a product or category."""
     data = file.file.read(MAX_UPLOAD_BYTES + 1)  # one byte more than allowed is enough to notice
     try:
@@ -393,13 +430,13 @@ def _upload_photo(kind: str, item_id: int, file: UploadFile) -> JSONResponse:
         photo = process_image(data)
     except ImageRejected as error:
         return _image_error(error)
-    image_id = db.attach_image(kind, item_id, photo.data, photo.content_type, photo.width, photo.height, "upload")
+    image_id = db.attach_image(shop_id, kind, item_id, photo.data, photo.content_type, photo.width, photo.height, "upload")
     if image_id is None:
         raise _not_found("Product" if kind == "product" else "Category")
     return JSONResponse({"image_id": image_id})
 
 
-def _use_pexels_photo(kind: str, item_id: int, photo_id: int) -> JSONResponse:
+def _use_pexels_photo(shop_id: int, kind: str, item_id: int, photo_id: int) -> JSONResponse:
     """
     Downloads the Pexels photo with this id and saves it for a product or category,
     with the photographer's credit. The photo address comes from Pexels itself,
@@ -414,7 +451,7 @@ def _use_pexels_photo(kind: str, item_id: int, photo_id: int) -> JSONResponse:
     except ImageRejected as error:
         return _image_error(error)
     image_id = db.attach_image(
-        kind, item_id, processed.data, processed.content_type, processed.width, processed.height,
+        shop_id, kind, item_id, processed.data, processed.content_type, processed.width, processed.height,
         "pexels", photo["photographer"], photo["url"],
     )
     if image_id is None:
@@ -434,7 +471,7 @@ def _ai_error(error: image_ai.AiImageError) -> JSONResponse:
     return _error(status, f"ai_{error.code}")
 
 
-def _generate_ai_photo(kind: str, item_id: int, name: str) -> JSONResponse:
+def _generate_ai_photo(shop_id: int, kind: str, item_id: int, name: str) -> JSONResponse:
     """
     Draws a picture for a product or category with the Gemini image model, in the
     shop's one style, and saves it with its prompt (so it can be drawn again).
@@ -448,7 +485,8 @@ def _generate_ai_photo(kind: str, item_id: int, name: str) -> JSONResponse:
     except ImageRejected as error:
         return _image_error(error)
     image_id = db.attach_image(
-        kind, item_id, processed.data, processed.content_type, processed.width, processed.height, "ai", prompt=prompt
+        shop_id, kind, item_id, processed.data, processed.content_type, processed.width, processed.height, "ai",
+        prompt=prompt,
     )
     if image_id is None:
         raise _not_found("Product" if kind == "product" else "Category")
@@ -456,25 +494,25 @@ def _generate_ai_photo(kind: str, item_id: int, name: str) -> JSONResponse:
 
 
 @admin_shop_router.post("/api/admin/products/{product_id}/image/ai")
-def generate_product_photo(product_id: int) -> JSONResponse:
+def generate_product_photo(product_id: int, shop_id: auth.ShopId) -> JSONResponse:
     """Generate with AI: draws a picture for this product."""
-    product = db.get_product(product_id)
+    product = db.get_product(shop_id, product_id)
     if product is None:
         raise _not_found("Product")
-    return _generate_ai_photo("product", product_id, product["name"])
+    return _generate_ai_photo(shop_id, "product", product_id, product["name"])
 
 
 @admin_shop_router.post("/api/admin/categories/{category_id}/image/ai")
-def generate_category_photo(category_id: int) -> JSONResponse:
+def generate_category_photo(category_id: int, shop_id: auth.ShopId) -> JSONResponse:
     """Generate with AI: draws a picture for this category."""
-    category = next((c for c in db.list_categories() if c["id"] == category_id), None)
+    category = next((c for c in db.list_categories(shop_id) if c["id"] == category_id), None)
     if category is None:
         raise _not_found("Category")
-    return _generate_ai_photo("category", category_id, category["name"])
+    return _generate_ai_photo(shop_id, "category", category_id, category["name"])
 
 
 @admin_shop_router.get("/api/admin/photos/search")
-def search_free_photos(q: str) -> JSONResponse:
+def search_free_photos(q: str, shop_id: auth.ShopId) -> JSONResponse:
     """
     "Find free photo": up to 9 Pexels photos for a search word, each with a small
     preview, the photographer and its Pexels page. 503 when no Pexels key is set.
@@ -493,41 +531,41 @@ def search_free_photos(q: str) -> JSONResponse:
 
 
 @admin_shop_router.post("/api/admin/products/{product_id}/image")
-def upload_product_photo(product_id: int, file: UploadFile = File(...)) -> JSONResponse:
+def upload_product_photo(product_id: int, shop_id: auth.ShopId, file: UploadFile = File(...)) -> JSONResponse:
     """Uploads the shopkeeper's own photo of a product (JPEG, PNG or WebP, up to 5 MB)."""
-    return _upload_photo("product", product_id, file)
+    return _upload_photo(shop_id, "product", product_id, file)
 
 
 @admin_shop_router.post("/api/admin/categories/{category_id}/image")
-def upload_category_photo(category_id: int, file: UploadFile = File(...)) -> JSONResponse:
+def upload_category_photo(category_id: int, shop_id: auth.ShopId, file: UploadFile = File(...)) -> JSONResponse:
     """Uploads the shopkeeper's own photo of a category."""
-    return _upload_photo("category", category_id, file)
+    return _upload_photo(shop_id, "category", category_id, file)
 
 
 @admin_shop_router.post("/api/admin/products/{product_id}/image/pexels")
-def pick_product_photo(product_id: int, choice: PexelsChoice) -> JSONResponse:
+def pick_product_photo(product_id: int, choice: PexelsChoice, shop_id: auth.ShopId) -> JSONResponse:
     """Uses the chosen free Pexels photo for a product."""
-    return _use_pexels_photo("product", product_id, choice.photo_id)
+    return _use_pexels_photo(shop_id, "product", product_id, choice.photo_id)
 
 
 @admin_shop_router.post("/api/admin/categories/{category_id}/image/pexels")
-def pick_category_photo(category_id: int, choice: PexelsChoice) -> JSONResponse:
+def pick_category_photo(category_id: int, choice: PexelsChoice, shop_id: auth.ShopId) -> JSONResponse:
     """Uses the chosen free Pexels photo for a category."""
-    return _use_pexels_photo("category", category_id, choice.photo_id)
+    return _use_pexels_photo(shop_id, "category", category_id, choice.photo_id)
 
 
 @admin_shop_router.delete("/api/admin/products/{product_id}/image")
-def remove_product_photo(product_id: int) -> dict:
+def remove_product_photo(product_id: int, shop_id: auth.ShopId) -> dict:
     """Removes a product's photo (the shop then shows a letter tile)."""
-    if not db.remove_image("product", product_id):
+    if not db.remove_image(shop_id, "product", product_id):
         raise _not_found("Product")
     return {"ok": True}
 
 
 @admin_shop_router.delete("/api/admin/categories/{category_id}/image")
-def remove_category_photo(category_id: int) -> dict:
+def remove_category_photo(category_id: int, shop_id: auth.ShopId) -> dict:
     """Removes a category's photo."""
-    if not db.remove_image("category", category_id):
+    if not db.remove_image(shop_id, "category", category_id):
         raise _not_found("Category")
     return {"ok": True}
 
@@ -536,42 +574,42 @@ def remove_category_photo(category_id: int) -> dict:
 # Admin: orders
 # ======================================================================
 @admin_shop_router.get("/api/admin/orders-summary")
-def orders_summary() -> dict:
+def orders_summary(shop_id: auth.ShopId) -> dict:
     """How many orders are in each status. "new" drives the badge in the menu."""
-    counts = db.count_orders_by_status()
+    counts = db.count_orders_by_status(shop_id)
     return {status: counts.get(status, 0) for status in orders.ORDER_STATUSES}
 
 
 @admin_shop_router.get("/api/admin/orders")
-def list_orders(status: str | None = None) -> list[dict]:
+def list_orders(shop_id: auth.ShopId, status: str | None = None) -> list[dict]:
     """Orders newest first. Add ?status=new (or confirmed, delivered, cancelled) to filter."""
     if status is not None and status not in orders.ORDER_STATUSES:
         raise HTTPException(status_code=422, detail="Unknown status.")
-    return db.list_orders(status)
+    return db.list_orders(shop_id, status)
 
 
 @admin_shop_router.get("/api/admin/orders/{order_id}")
-def order_detail(order_id: int) -> dict:
+def order_detail(order_id: int, shop_id: auth.ShopId) -> dict:
     """One order with its items."""
-    order = db.get_order(order_id)
+    order = db.get_order(shop_id, order_id)
     if order is None:
         raise _not_found("Order")
     return order
 
 
 @admin_shop_router.patch("/api/admin/orders/{order_id}/status")
-def change_order_status(order_id: int, request: StatusRequest) -> dict:
-    """Changes an order's status."""
-    if not db.set_order_status(order_id, request.status):
+def change_order_status(order_id: int, request: StatusRequest, shop_id: auth.ShopId) -> dict:
+    """Changes an order's status. Confirming an order takes its items off the stock (once)."""
+    if not db.set_order_status(shop_id, order_id, request.status):
         raise _not_found("Order")
     return {"id": order_id, "status": request.status}
 
 
 @admin_shop_router.post("/api/admin/orders/{order_id}/khata")
-def add_order_to_khata(order_id: int) -> dict:
+def add_order_to_khata(order_id: int, shop_id: auth.ShopId) -> dict:
     """Adds the order to the customer's khata as one udhaar entry (once only, 409 if repeated)."""
     try:
-        return orders.add_order_to_khata(order_id)
+        return orders.add_order_to_khata(shop_id, order_id)
     except orders.OrderNotFound:
         raise _not_found("Order")
     except orders.KhataRefused as error:
