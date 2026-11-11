@@ -1,16 +1,72 @@
+<div align="center">
+
 # HisaabKitaab
 
-An AI assistant for small kirana shops in India, now a **platform for many shops**. Every shop owner creates an account, gets a **Shop ID** (for example `sharma-kirana`) and a shop page at `/s/sharma-kirana/`. The owner types messy Hinglish notes about udhaar (credit), and the app keeps that shop's ledger, answers questions and sends polite payment reminders, but only after the owner approves each one. Customers order from the shop page and send the order to the shop on WhatsApp.
+**An online shop and an AI udhaar ledger for every kirana store.**
 
-> Built as a LangChain + LangGraph learning project: structured output, an agent with tools, human in the loop approval, and persistent state in PostgreSQL.
+Customers order on WhatsApp in a minute. Shop owners keep their khata by typing in Hinglish, and the AI does the rest.
+
+**[Live demo: hisaabkitaab-vmcz.onrender.com](https://hisaabkitaab-vmcz.onrender.com)**
+&nbsp;|&nbsp; [Demo shop](https://hisaabkitaab-vmcz.onrender.com/s/sharma-kirana/)
+&nbsp;|&nbsp; [Create your shop](https://hisaabkitaab-vmcz.onrender.com/owner/signup/)
+
+</div>
+
+> The demo runs on Render's free plan, so the first visit after a quiet period can take up to a minute to wake the server.
+
+![The customer shop of Sharma Kirana Store: offer banners and photo tiles for every category](docs/screenshots/shop-home.png)
+
+HisaabKitaab is a **platform for many shops**. Every shop owner creates an account, chooses a **Shop ID** (for example `sharma-kirana`) and gets a shop page at `/s/sharma-kirana/` with a link, a QR code and a printable poster to share. Customers browse by category, search in Hinglish, fill a cart and send the order to that shop on WhatsApp. The owner types messy notes such as "Sharma ji ko 2 kg dal udhaar, Gupta ne 500 diye", and the app keeps that shop's ledger, answers questions, prints bills and sends polite payment reminders, but only after the owner approves each one.
+
+Each shop sees **only its own data**: customers, khata, products, orders, pictures, settings and password are kept apart by a `shop_id` on every table.
+
+> Built as a LangChain + LangGraph project: structured output, an agent with tools, human in the loop approval, and persistent state in PostgreSQL.
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [The three sides of the app](#the-three-sides-of-the-app)
+- [The problem](#the-problem)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack) and [Project layout](#project-layout)
+- [Getting started](#setup-on-windows-powershell): [environment variables](#environment-variables), [run in the terminal](#run-in-the-terminal), [run the website locally](#run-the-website-locally)
+- [Many shops](#many-shops): [owner accounts](#owner-accounts), [sharing your shop](#sharing-your-shop), [stock](#stock), [moving from the one shop version](#moving-from-the-one-shop-version)
+- [Online shop](#online-shop), [products and prices](#managing-products-and-prices), [orders and the khata](#orders-and-the-khata)
+- [Login and security](#login-and-security) and [database tables](#database-tables)
+- [WhatsApp message formats](#whatsapp-message-formats) and [customer bills](#customer-bills)
+- [API](#api)
+- [Evals and tests](#evals-and-tests)
+- [Deploy on Render](#deploy-on-render-one-service)
+- [Known limitations](#known-limitations)
+
+## Screenshots
+
+| Customer checkout | The order the shop receives on WhatsApp |
+| --- | --- |
+| ![Checkout page with the order summary and a free delivery progress bar](docs/screenshots/checkout.png) | ![WhatsApp message with the numbered items and the total](docs/screenshots/whatsapp-order.png) |
+
+| Orders page for the owner |
+| --- |
+| ![Orders table with order number, phone, items, total, time and status](docs/screenshots/orders.png) |
+
+| Dashboard: khata and orders |
+| --- |
+| ![Dashboard with total udhaar outstanding, daily bar and line charts, and an orders per day graph](docs/screenshots/dashboard.png) |
+
+| Customer bill | The bill on WhatsApp |
+| --- | --- |
+| ![Invoice with purchases per day, payments, previous balance and balance due](docs/screenshots/invoice.png) | ![WhatsApp bill message with a link to the full bill](docs/screenshots/whatsapp-bill.png) |
+
+_Customer names, phone numbers and addresses in these screenshots are hidden._
+
+## The three sides of the app
 
 | Side | Address | Who | What |
 | --- | --- | --- | --- |
 | **Home** | `/` | Everyone | Choose "Customer" (type a Shop ID, or open the shop used last) or "Shop owner" (log in, create a shop, or go to your dashboard). |
 | **Customer shop** | `/s/<shop id>/` | Anyone, no login | Browse items by category, search (Hinglish works), fill a cart (one cart per shop), check out and send the order to that shop on WhatsApp. |
 | **Owner panel** | `/admin` | The shop owner, Shop ID and password | The AI chat, Khata, Dashboard, Reminders, bills, Products (prices and stock), Orders, Share (link, QR code, poster) and Settings. |
-
-Every owner sees **only their own shop**. See "Many shops" below.
 
 ## The problem
 
@@ -432,6 +488,8 @@ In **one transaction** (if anything fails, nothing changes) it creates the `shop
 
 ## Online shop
 
+![The customer shop: offer banners, category tiles with photos, search and cart](docs/screenshots/shop-home.png)
+
 The shop page (`/s/<shop id>/`) works like this:
 
 1. **Browse.** A slim green header (shop name, a short line, search, cart button) is followed by **offer banners** (three flat colour strips: side by side on a computer, one at a time on a phone, rotating every 4 seconds and still when someone prefers less motion; the texts are in `components/shop/OfferBanners.tsx` for now) and a **Shop by category** grid of square photo tiles (4 per row on a phone, up to 8 on a computer). While browsing, categories also appear as a slim sticky rail on the left (computers) or a sticky row of chips with small round photos under the search bar (phones). The search bar stays stuck to the top on phones. Tapping a category scrolls smoothly to it, and the category you are looking at is highlighted while you scroll.
@@ -471,6 +529,8 @@ The **AI uses the same prices.** When a note has items but no amount ("Sharma ji
 - A **new shop starts empty**. The starter catalogue of 60 items in 13 categories (`database.seed_catalogue(shop_id)`) is used by the evals and tests, and the shop `sharma-kirana` keeps the products it already had.
 
 ## Orders and the khata
+
+![The Orders page with status badges](docs/screenshots/orders.png)
 
 The **Orders** page (`/admin/orders`) lists orders newest first with filters (all, new, confirmed, delivered, cancelled) and the number in each. It refreshes by itself every 30 seconds. Tap an order to:
 
@@ -609,6 +669,8 @@ The shop header has **Change shop** (back to the home page to type another Shop 
 
 ## Dashboard
 
+![The dashboard: udhaar outstanding, daily charts and orders per day](docs/screenshots/dashboard.png)
+
 `/admin/dashboard` has the 7 / 14 / 30 day buttons at the top. They control every chart. Below the udhaar charts there is an **Orders from the shop** section:
 
 - four stat cards: orders in the range, their total value, the average order and new orders waiting,
@@ -618,6 +680,10 @@ The shop header has **Change shop** (back to the home page to type another Shop 
 Orders are counted on their **Indian date** (an order at 11:30 pm India time is that day's order, not the next day's, as it would be in UTC), and cancelled orders are left out. The udhaar given bars are `#D93025`, payments received `#0C831F` and the outstanding line is green.
 
 ## WhatsApp message formats
+
+| Order message | Bill message |
+| --- | --- |
+| ![The order message the shop receives](docs/screenshots/whatsapp-order.png) | ![The bill message with the View full bill link](docs/screenshots/whatsapp-bill.png) |
 
 WhatsApp shows `*text*` in bold and keeps line breaks. **Every message is built in one file, `app/messages.py`**, so the formats are the same everywhere and the website only opens the ready-made link.
 
@@ -680,6 +746,8 @@ Last payment: 12 Oct 2026
 
 ## Customer bills
 
+![A customer bill with the Print, WhatsApp and Copy link buttons](docs/screenshots/invoice.png)
+
 Every customer in Khata has a **Generate Bill** button (also in the customer panel). It opens `/admin/bill/?customer=ID` (a query parameter, because the website is a static export and cannot use `[id]` routes). The public copy that customers open from WhatsApp is `/bill/?t=TOKEN` (see "WhatsApp message formats").
 
 The bill has:
@@ -739,9 +807,11 @@ $env:HK_INTEGRATION = "1"
 python -m pytest tests/integration -q
 ```
 
-Last run: see the end of this file.
+Last run: 439 unit tests passed, and the 27 real database tests passed.
 
 ## Deploy on Render (one service)
+
+The app is live at **<https://hisaabkitaab-vmcz.onrender.com>** (Render free plan, one Docker web service).
 
 The `Dockerfile` builds the Next.js static export (the `frontend/public/images` folder goes into it), installs the Python packages and starts `uvicorn` on the `PORT` that Render provides, with `--proxy-headers` so the app sees the real visitor address and https behind Render's proxy. `render.yaml` describes a single web service in the Ohio region with a health check at `/api/health`. The same image was built and started with Docker on a Windows computer before this was written.
 
