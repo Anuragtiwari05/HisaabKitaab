@@ -1,15 +1,16 @@
 # HisaabKitaab
 
-An AI assistant for small kirana shops in India. The shopkeeper types messy Hinglish notes about udhaar (credit), and the app keeps the ledger, answers questions and sends polite payment reminders, but only after the shopkeeper approves each one.
+An AI assistant for small kirana shops in India, now a **platform for many shops**. Every shop owner creates an account, gets a **Shop ID** (for example `sharma-kirana`) and a shop page at `/s/sharma-kirana/`. The owner types messy Hinglish notes about udhaar (credit), and the app keeps that shop's ledger, answers questions and sends polite payment reminders, but only after the owner approves each one. Customers order from the shop page and send the order to the shop on WhatsApp.
 
 > Built as a LangChain + LangGraph learning project: structured output, an agent with tools, human in the loop approval, and persistent state in PostgreSQL.
 
-The app has **two sides**:
-
 | Side | Address | Who | What |
 | --- | --- | --- | --- |
-| **Customer shop** | `/` | Anyone, no login | Browse items by category, search (Hinglish works), fill a cart, check out and send the order to the shop on WhatsApp. |
-| **Shopkeeper panel** | `/admin` | The shopkeeper, with a password | The AI chat, Khata, Dashboard, Reminders, bills, plus Products (prices and stock) and Orders. |
+| **Home** | `/` | Everyone | Choose "Customer" (type a Shop ID, or open the shop used last) or "Shop owner" (log in, create a shop, or go to your dashboard). |
+| **Customer shop** | `/s/<shop id>/` | Anyone, no login | Browse items by category, search (Hinglish works), fill a cart (one cart per shop), check out and send the order to that shop on WhatsApp. |
+| **Owner panel** | `/admin` | The shop owner, Shop ID and password | The AI chat, Khata, Dashboard, Reminders, bills, Products (prices and stock), Orders, Share (link, QR code, poster) and Settings. |
+
+Every owner sees **only their own shop**. See "Many shops" below.
 
 ## The problem
 
@@ -23,6 +24,10 @@ The app never guesses money. If an amount is missing and cannot be found in the 
 
 ## Features
 
+- **Many shops in one app.** Sign up at `/owner/signup`, choose a Shop ID (checked live), and get 8 one-time recovery codes. Each shop has its own customers, khata, products, orders, pictures, settings and password. See "Many shops".
+- **Share your shop.** `/admin/share` gives the shop link with a copy button, a QR code made in the browser, a PNG download, a printable A4 poster and a ready WhatsApp message.
+- **Stock counts.** A product can have an optional stock quantity. It goes down once when an order is confirmed, comes back if the order is cancelled, and a product at 0 shows as out of stock. See "Stock".
+- **Quick add.** Add 10 to 20 products at once on the Products page, with a 3 step checklist for a new shop.
 - **Online shop for customers.** Items grouped by category with a sticky category menu (a sidebar on wide screens, a row of chips on phones) that highlights the category you are looking at, a search box that understands Hinglish ("chawal" finds rice, "daal" finds dal), a cart that survives a page refresh, and a checkout that ends in a ready WhatsApp message to the shop. See "Online shop" below.
 - **Products and prices page.** The shopkeeper edits names, units and prices in place, marks items out of stock with one tap, and adds, deletes, renames and reorders products and categories. The AI uses the same prices. See "Managing products and prices".
 - **Orders page.** Incoming orders with status filters, the items and address of each order, a WhatsApp link to the customer, and an "Add to khata as udhaar" button. A red badge in the menu shows how many orders are new.
@@ -42,49 +47,56 @@ The app never guesses money. If an amount is missing and cannot be found in the 
 
 ## How it works
 
-### The two sides
+### The platform
 
 ```mermaid
 flowchart LR
-    subgraph PUBLIC["Customer side (no login)"]
-        SHOP["Shop page /<br/>categories, search, cart"] --> CHECKOUT["Checkout form"]
-        CHECKOUT -- "POST /api/orders<br/>(product ids and quantities only)" --> PRICE
+    HOME["Home /<br/>Customer or Shop owner"]
+
+    subgraph CUSTOMER["Customer side (no login)"]
+        SHOPPAGE["/s/shop-id/<br/>one page for every Shop ID"] --> CART["Cart (one per shop,<br/>saved in the browser)"]
+        CART --> CHECKOUT["Checkout form"]
     end
+    HOME -- "Shop ID, or the shop used last" --> SHOPPAGE
+    SHOPPAGE -- "GET /api/shops/{slug}/catalogue" --> CATALOGUE
+    CHECKOUT -- "POST /api/shops/{slug}/orders<br/>(product ids and quantities only)" --> PRICE
 
-    PRICE["Server prices the cart<br/>from the products table"] --> ORDERS[("orders and<br/>order_items")]
-    PRICE --> LINK["WhatsApp message<br/>and wa.me link"] --> WA([Customer sends it<br/>to the shop on WhatsApp])
-
-    subgraph PRIVATE["Shopkeeper side (/admin, password and signed cookie)"]
-        LOGIN["/admin/login"] --> PANEL["Chat, Khata, Dashboard,<br/>Reminders, Bills"]
-        LOGIN --> PRODUCTS["Products page<br/>prices and stock"]
-        LOGIN --> ORDERPAGE["Orders page"]
+    subgraph OWNER["Owner side (/admin, session cookie holds the shop_id)"]
+        SIGNUP["/owner/signup<br/>Shop ID + 8 recovery codes"] --> COOKIE
+        LOGIN["/owner/login<br/>Shop ID + password"] --> COOKIE["Signed cookie<br/>7 days, HTTP only"]
+        FORGOT["/owner/forgot<br/>one-time recovery code"] --> COOKIE
+        COOKIE --> PANEL["Chat, Khata, Dashboard,<br/>Reminders, Bills"]
+        COOKIE --> PRODUCTS["Products<br/>prices, stock, quick add"]
+        COOKIE --> ORDERPAGE["Orders"]
+        COOKIE --> SHARE["Share: link, QR, poster<br/>Settings, password"]
     end
+    HOME -- "Shop owner" --> LOGIN
+    HOME -- "Shop owner" --> SIGNUP
 
-    PRODUCTS --> PRODUCTSTABLE[("categories and<br/>products")]
-    PRODUCTSTABLE --> PRICE
-    PRODUCTSTABLE -- "same prices" --> AI["AI chat: amounts from<br/>items with no amount"]
-    PANEL --> AI
-    ORDERS --> ORDERPAGE
-    ORDERPAGE -- "Add to khata as udhaar<br/>(once per order)" --> KHATA[("customers and<br/>transactions")]
-    PANEL --> KHATA
-
-    subgraph MEDIA["Photos"]
-        PEXELS(["Pexels<br/>free photos"]) --> PROCESS["Pillow: max 600 x 600<br/>WebP"]
-        GEMINIIMG(["Gemini image model<br/>AI pictures, one style"]) --> PROCESS
-        UPLOAD(["Shopkeeper upload<br/>JPEG, PNG, WebP up to 5 MB"]) --> PROCESS
-        PROCESS --> IMAGES[("product_images")]
+    subgraph DB["One PostgreSQL database, every table has shop_id"]
+        SHOPS[("shops<br/>slug, name, WhatsApp, password hash,<br/>free delivery, overdue days")]
+        CODES[("shop_recovery_codes<br/>hashed")]
+        CATALOGUE[("categories, products,<br/>product_images")]
+        ORDERS[("orders, order_items")]
+        KHATA[("customers, transactions,<br/>reminders")]
     end
-    PRODUCTS -- "Upload / Find free photo" --> MEDIA
-    IMAGES -- "GET /api/images/id<br/>cached 30 days" --> SHOP
+    COOKIE -. "shop_id from the cookie only,<br/>never from the request" .-> DB
+    PRICE["Server prices the cart from<br/>THIS shop's products"] --> ORDERS
+    CATALOGUE --> PRICE
+    PRICE --> WA([WhatsApp message to the<br/>shop's own number])
+
+    PRODUCTS --> CATALOGUE
+    ORDERPAGE -- "confirm: stock goes down once<br/>cancel: stock comes back" --> CATALOGUE
+    ORDERPAGE -- "Add to khata as udhaar<br/>(once per order)" --> KHATA
+    PANEL --> AI["AI chat thread '<shop_id>:<thread>'<br/>tools read the shop from the run settings"]
+    AI --> KHATA
+    CATALOGUE -- "same prices" --> AI
 
     subgraph BILLS["Bills"]
-        BILLPAGE["Bill page"] --> TEXT["messages.py<br/>structured WhatsApp text"]
-        BILLPAGE --> TOKEN["Signed 30 day token<br/>one customer, one date range"]
-        TOKEN --> PUBLIC["/bill/?t=... public, read only,<br/>Download PDF / Print"]
+        BILLPAGE["Bill page"] --> TOKEN["Signed 30 day token<br/>shop, customer, date range"]
+        TOKEN --> PUBLICBILL["/bill/?t=... public, read only"]
     end
     KHATA --> BILLPAGE
-    TEXT -- "wa.me link" --> CUSTOMERWA([Customer on WhatsApp])
-    TOKEN -- "View full bill link" --> TEXT
 ```
 
 ### The AI graph
@@ -150,15 +162,19 @@ The graph state is saved in PostgreSQL with `PostgresSaver`, keyed by a `thread_
 
 ```text
 app/
-  config.py       settings from .env (fails fast if a key is missing)
+  config.py       platform settings from .env (fails fast if a key is missing); shop settings are in the database
   database.py     tables and SQL functions (balances are always calculated)
   schemas.py      Pydantic models the AI fills in
   state.py        the graph state
   prices.py       prices for the AI: shop products first, built-in list second; Hinglish matching and search
-  auth.py         shopkeeper login: password check, signed cookie, rate limiter
+  auth.py         owner session: signed cookie that holds the shop_id, the ShopId dependency, rate limiters
+  shops.py        Shop ID rules, form checks, argon2 password and recovery code hashing
+  owner_api.py    routes: sign up, live Shop ID check, login, logout, forgot password, settings
+  migrate_multishop.py  the one-time move from the one-shop database (python -m app.migrate_multishop)
+  cli.py          the --shop option shared by the scripts
   orders.py       order rules: check the form, price the cart, WhatsApp message, add to khata
   messages.py     every WhatsApp message in one place: bill, order, reminder
-  bill_links.py   the signed public bill link (30 days, one customer and one date range)
+  bill_links.py   the signed public bill link (30 days, one shop, one customer and one date range)
   images.py       photo checks, resize to 600 x 600 and conversion to WebP
   pexels.py       the Pexels API: search, read one photo, download
   fetch_images.py script that fills in missing product and category photos from Pexels
@@ -182,11 +198,14 @@ main.py           terminal chat
 evals/            25 Hinglish test messages and the scorer
 tests/            pytest tests for the pure Python parts
 frontend/         Next.js website
-  app/page.tsx                     the customer shop (/)
-  app/admin/login/                 the login page
-  app/admin/(panel)/               every private page: chat, khata, dashboard, reminders, bill, products, orders
+  app/page.tsx                     the home page (customer or owner)
+  app/s/page.tsx                   the customer shop, for every /s/<shop id>/
+  app/owner/                       sign up, login, forgot password
+  app/admin/login/                 old address, redirects to /owner/login
+  app/admin/(panel)/               every private page: chat, khata, dashboard, reminders, bill, products, orders, share, settings
   components/shop/                 the customer shop (categories, products, cart, checkout)
-  lib/cart.ts                      the cart, saved in the browser
+  lib/cart.ts                      the cart, one per shop, saved in the browser
+  lib/recent-shops.ts              the shop used last and the last 5 shops, saved in the browser
 Dockerfile, render.yaml, .dockerignore
 ```
 
@@ -216,28 +235,23 @@ The tables and the LangGraph checkpoint tables are created automatically on firs
 
 ### Environment variables
 
-Put these in `.env` (never commit this file). On Render they are set in the dashboard. The app refuses to start when `GEMINI_API_KEY`, `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET` or `SHOP_WHATSAPP_NUMBER` is missing, and says which one.
+Put these in `.env` (never commit this file). On Render they are set in the dashboard. The app refuses to start when `GEMINI_API_KEY`, `DATABASE_URL` or `SESSION_SECRET` is missing, and says which one.
+
+**Only settings of the whole platform live here.** Everything about one shop (its name, WhatsApp number, address, phone, free delivery amount, overdue days and password) is saved in the `shops` table and edited by its owner on `/admin/settings`.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | yes | Google Gemini API key |
-| `DATABASE_URL` | yes | Neon connection string (`postgresql://...?sslmode=require`) |
-| `ADMIN_PASSWORD` | yes | The one password for the `/admin` pages |
-| `SESSION_SECRET` | yes | At least 16 random characters that sign the login cookie. Create one with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
-| `SHOP_WHATSAPP_NUMBER` | yes | The shop's WhatsApp number that receives orders: `91` and 10 digits, for example `919876543210` |
+| `DATABASE_URL` | yes | Neon connection string (`postgresql://...?sslmode=require`). On your own computer you may add a `hostaddr=` part to get around a DNS block; **never use it on Render** |
+| `SESSION_SECRET` | yes | At least 16 random characters that sign the login cookie and the bill links. Create one with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `CHAT_MODEL` | no | Gemini model name (default `gemini-3.5-flash-lite`) |
-| `SHOP_NAME` | no | Shown on the shop page and used in reminder messages (default `Sharma Kirana Store`) |
-| `OVERDUE_DAYS` | no | Days without payment before a customer is overdue (default `30`) |
-| `SHOP_ADDRESS`, `SHOP_PHONE` | no | Printed at the top of every bill. Left out when empty |
-| `IMAGE_MODEL` | no | Gemini image model for AI pictures (default `gemini-nano-banana-2.1`, the model the Gemini docs recommend). Needs a paid Gemini plan |
-| `FREE_DELIVERY_ABOVE` | no | Orders of at least this many rupees get free delivery (default `99`, `0` switches the offer off) |
+| `IMAGE_MODEL` | no | Gemini image model for AI pictures (default `gemini-nano-banana-2.1`). Needs a paid Gemini plan |
 | `PEXELS_API_KEY` | no | Free Pexels key (<https://www.pexels.com/api/>). Without it there is no "Find free photo" and no `app.fetch_images`; uploading photos still works |
 | `SARVAM_API_KEY` | no | Sarvam AI key for voice notes. Without it, Gemini transcribes the audio instead |
-| `WHATSAPP_TOKEN` | no | WhatsApp Cloud API access token |
-| `WHATSAPP_PHONE_NUMBER_ID` | no | Cloud API phone number id |
-| `WHATSAPP_TEMPLATE_NAME` | no | Name of your approved reminder template |
-| `WHATSAPP_TEMPLATE_LANG` | no | Template language code, for example `en` or `hi` (default `en`) |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANG` | no | WhatsApp Cloud API (without them you get `wa.me` links) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | no | Turns on Langfuse tracing when both keys are set |
+
+`SHOP_NAME`, `SHOP_WHATSAPP_NUMBER`, `SHOP_ADDRESS`, `SHOP_PHONE`, `FREE_DELIVERY_ABOVE`, `OVERDUE_DAYS` and `ADMIN_PASSWORD` are **not used any more**. They are read only once, by the migration (see "Moving from the one shop version").
 
 ## Run in the terminal
 
@@ -257,7 +271,7 @@ You: Sharma ji ka number 9876543210 hai
 You: reminders bhejo                                   (shows each draft, answer y or n)
 ```
 
-`python main.py --thread abc` uses another conversation id, and `python main.py --lang hi` answers in Hindi (`en` English, `mr` Marathi). The default conversation is called `terminal`, so it continues after a restart.
+`python main.py --shop my-shop-id` chats for another shop (the default is `sharma-kirana`), `python main.py --thread abc` uses another conversation id, and `python main.py --lang hi` answers in Hindi (`en` English, `mr` Marathi). The default conversation is called `terminal`, so it continues after a restart.
 
 ## Run the website locally
 
@@ -276,7 +290,7 @@ cd frontend
 npm run dev
 ```
 
-Open <http://localhost:3000> for the customer shop and <http://localhost:3000/admin> for the shopkeeper panel. In development the frontend calls `http://localhost:8000` (change it with `NEXT_PUBLIC_API_URL`, for example in `frontend/.env.local`). The backend allows CORS, including the login cookie, for ports 3000.
+Open <http://localhost:3000> for the home page and <http://localhost:3000/admin> for the owner panel (the shop pages at `/s/<shop id>/` need the one-service run below, because the backend serves them). In development the frontend calls `http://localhost:8000` (change it with `NEXT_PUBLIC_API_URL`, for example in `frontend/.env.local`). The backend allows CORS, including the login cookie, for ports 3000.
 
 **One service, like production:** build the website once and let FastAPI serve it.
 
@@ -287,7 +301,7 @@ cd ..
 uvicorn app.api:app --port 8000
 ```
 
-Open <http://localhost:8000> for the shop and <http://localhost:8000/admin> for the shopkeeper panel. The backend serves `frontend/out` at `/` after all `/api` routes.
+Open <http://localhost:8000> for the home page, <http://localhost:8000/s/sharma-kirana/> for a shop and <http://localhost:8000/admin> for the owner panel. The backend serves `frontend/out` at `/` after all `/api` routes, and answers every `/s/<shop id>/` address with the same shop page (a static website cannot have one page per Shop ID).
 
 ## API
 
@@ -296,19 +310,26 @@ Open <http://localhost:8000> for the shop and <http://localhost:8000/admin> for 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/health` | Health check |
-| `GET /api/shop/catalogue` | The shop name and every category that has products, each with `id`, `name`, `name_hi`, `name_mr` (null means: show English), `unit`, `price`, `is_available`, Hinglish search `keywords` and `image_id` (names and `image_id` also on categories), plus `pexels_credit` and `free_delivery_above` |
+| `GET /api/shops/{slug}` | The shop's public details (`name`, `address`, `phone`, `free_delivery_above`). `404` with `shop_not_found` |
+| `GET /api/shops/{slug}/catalogue` | The shop name and every category that has products, each with `id`, `name`, `name_hi`, `name_mr` (null means: show English), `unit`, `price`, `is_available`, Hinglish search `keywords` and `image_id` (names and `image_id` also on categories), plus `pexels_credit` and the shop's `free_delivery_above` |
 | `GET /api/images/{id}` | A product or category photo (WebP). Cache headers: `public, max-age=2592000, immutable` (30 days) and an `ETag`, so a browser that asks again gets a tiny `304` |
 | `GET /api/public/bill?token=...` | The read only bill behind the "View full bill" link. `404` when the token is missing, edited or older than 30 days |
-| `POST /api/orders` | Body `{items: [{product_id, quantity, expected_price?}], name, phone, address, landmark?, note?}`. Prices and the total are worked out by the server. Returns `{order_id, total, items, whatsapp_url}`. Errors: `422` with `field` (a wrong form field, or a quantity outside 1 to 50), `409` with `changes` (an item is out of stock, removed, or its price differs from `expected_price`; nothing is saved), `429` (too many orders) |
-| `POST /api/admin/login` | Body `{password}`. Sets the login cookie. `401` for a wrong password, `429` after 10 tries in 15 minutes from one address |
-| `POST /api/admin/logout` | Removes the login cookie |
-| `GET /api/admin/status` | `{logged_in: true or false}`, used by the login page |
+| `POST /api/shops/{slug}/orders` | Body `{items: [{product_id, quantity, expected_price?}], name, phone, address, landmark?, note?}`. Prices and the total are worked out by the server. Returns `{order_id, total, items, whatsapp_url}`. Errors: `422` with `field` (a wrong form field, or a quantity outside 1 to 50), `409` with `changes` (an item is out of stock, removed, or its price differs from `expected_price`; nothing is saved), `429` (too many orders) |
+| `GET /api/owner/check-id?shop_id=...` | `{available, reason}` (`taken`, `too_short`, `too_long`, `invalid`, `reserved`) for the live Shop ID check |
+| `POST /api/owner/signup` | Body `{shop_id, shop_name, owner_name, whatsapp_number, password, address?, phone?}`. Creates the shop, sets the login cookie and returns the shop and the 8 recovery codes (shown once). `422` with `{detail, field}`, `409` with `taken`, `429` |
+| `POST /api/owner/login` | Body `{shop_id, password}`. Sets the login cookie. `401` `wrong_credentials`, `429` after too many tries |
+| `POST /api/owner/logout` | Removes the login cookie |
+| `POST /api/owner/recover` | Body `{shop_id, recovery_code, new_password}`. Uses the code once, sets the password and logs in. `401` `wrong_recovery`, `422`, `429` |
+| `GET /api/admin/status` | `{logged_in, shop: {slug, name} or null}`, used by the login pages and the home page |
 
-**Private** (every one answers `401` without a valid login cookie):
+**Private** (every one answers `401` without a valid login cookie, and works only on the shop in that cookie):
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/admin/session` | `200` when logged in, `401` otherwise |
+| `GET /api/admin/session` | `200` with the shop when logged in, `401` otherwise |
+| `GET /api/admin/shop`, `PATCH /api/admin/shop` | The shop's settings (and `recovery_codes_left`), and saving them. The Shop ID cannot be changed |
+| `POST /api/admin/password` | Body `{current_password, new_password}` |
+| `POST /api/admin/recovery-codes` | Body `{password}`. Makes 8 new codes, shown once; the old ones stop working |
 | `POST /api/chat` | Body `{message, thread_id, language}` (`language` is `en`, `hi` or `mr`, default `en`). Returns `{reply, approval, sent_results}`. `approval` holds the drafts when the graph paused for approval, otherwise `null`. |
 | `POST /api/reminders/decision` | Body `{thread_id, decisions: [{reminder_id, approved}], language}`. Resumes the paused graph. Anything not approved counts as rejected. Returns 409 if nothing is waiting. |
 | `POST /api/voice` | Multipart form: `audio` (a recording, up to about 5 MB), `thread_id`, `language`. Answers with two JSON lines as the work finishes: the transcript, then the reply from the same graph as `/api/chat` |
@@ -361,9 +382,57 @@ Reading notes aloud also works the other way round: the **Read replies aloud** s
 - **No amount at all:** the prices are used (the shop's own products first, then the built-in price list), and the reply says so. If an item is not found, the app asks a question. Money is never guessed.
 - Filler words and repetition in spoken notes ("haan", "matlab", "accha", "toh", a number said twice) are ignored.
 
+## Many shops
+
+HisaabKitaab keeps every shop in **one database**. The `shops` table lists them (`slug` is the Shop ID), and every other table (`customers`, `transactions`, `reminders`, `categories`, `products`, `orders`, `order_items`, `product_images`) has a **`shop_id` column that is required** and indexed. Customer names and category names are unique **per shop** (two shops can both have a customer called Sharma).
+
+How the separation is kept:
+
+- **The shop comes from the login cookie only.** Every owner route takes `shop_id` from the signed session cookie. No route reads a shop id from the URL, the query or the body, so a request cannot ask for another shop's data. Ids of another shop (a customer, a product, an order, a picture) simply count as "not found".
+- **Every database function takes `shop_id` as its first argument** and filters by it. Writes that point at a parent row (a transaction for a customer, a reminder, a product in a category) check that the parent belongs to the same shop.
+- **Customers find a shop by its Shop ID** (`/api/shops/{slug}/...`). An order is priced from that shop's products only; a product id of another shop counts as removed.
+- **The AI chat is per shop.** The saved conversation is named `<shop_id>:<thread id>`, the shop id is given to the graph and to the ledger tools through the run settings, and the model never sees or chooses it.
+- **Bill links name their shop.** The signed token holds `shop_id`, the customer and the dates. Links made before this change have no shop and are treated as belonging to `sharma-kirana`.
+- **Tests.** `tests/test_multishop.py` tests the routes with a fake database, and `tests/integration/test_multishop_db.py` tests the real SQL (see "Evals and tests").
+
+### Owner accounts
+
+| Step | What happens |
+| --- | --- |
+| **Sign up** `/owner/signup` | Shop name, owner name, WhatsApp number, optional address and phone, password (at least 8 characters) and a **Shop ID**: 3 to 30 characters, `a` to `z`, `0` to `9` and single hyphens, not starting or ending with a hyphen, not a word the app uses (`admin`, `api`, `owner`, ...). The box shows live whether it is free. The owner is logged in at once. |
+| **Recovery codes** | Eight random one-time codes like `K7M2P-9QXWA` are shown **once**, with Copy and Download buttons. Only an argon2 hash of each is stored, so nobody (including us) can show them again. |
+| **Login** `/owner/login` | Shop ID and password (argon2id). The cookie is signed with `SESSION_SECRET`, HTTP-only, `SameSite=Lax`, Secure on real domains, valid for 7 days. A wrong Shop ID and a wrong password give the same answer in the same time. |
+| **Forgot password** `/owner/forgot` | Shop ID, one unused recovery code and a new password. A code works **once** (the database marks it in the same statement that checks it). Settings can make 8 new codes (asks for the password; the old codes stop working). |
+| **Rate limits** | Login: 20 tries per 15 minutes per address and 10 per Shop ID. Forgot password: 10 per address and 5 per Shop ID. Sign up: 5 per hour per address. They live in memory and restart with the server. |
+| **Settings** `/admin/settings` | Shop name, owner name, WhatsApp number, address, phone, free delivery amount, overdue days, change password, recovery codes. The Shop ID cannot be changed, because links and QR codes depend on it. |
+
+### Sharing your shop
+
+`/admin/share` shows the link `https://your-site/s/<shop id>/` with a Copy button, a QR code (made in the browser by the `qrcode` package), **Download PNG**, **Print poster** (a clean A4 page with the shop name, "Scan to order from us", the QR code, the link and the Shop ID) and **Share on WhatsApp** with a ready message in the owner's language.
+
+### Customers and shops
+
+- `/` has a drop down: **Customer** (type a Shop ID, or tap one of the last 5 shops) or **Shop owner** (login, create a shop, or **Go to your dashboard** when already logged in). A browser that used a shop before opens it by itself.
+- `/s/<shop id>/` is the customer shop. An unknown Shop ID shows **Shop not found** with a Shop ID box and the recent shops. The header has **Change shop** and **Shop login** (with that shop's Shop ID already filled in). Every shop has its own cart in the browser.
+
+### Stock
+
+A product has an optional **stock quantity** (empty means "not counted"). The customer cannot order more than is left. When the owner **confirms** an order (or marks it delivered) the quantities of the counted products go down **once**; **cancelling** a confirmed order puts them back. A product whose stock reaches 0 shows as out of stock to customers (the owner's own in-stock switch is left alone) and comes back when the owner adds stock. The stock never goes below 0.
+
+### Moving from the one shop version
+
+If you already used HisaabKitaab for one shop, run this **once**, with your old `.env` values still in place (`SHOP_NAME`, `SHOP_WHATSAPP_NUMBER`, `SHOP_ADDRESS`, `SHOP_PHONE`, `FREE_DELIVERY_ABOVE`, `OVERDUE_DAYS`, `ADMIN_PASSWORD`):
+
+```powershell
+python -m app.migrate_multishop --dry-run   # does everything, then cancels: shows what would move
+python -m app.migrate_multishop             # does it
+```
+
+In **one transaction** (if anything fails, nothing changes) it creates the `shops` tables, adds `shop_id` to every table, creates the shop **`sharma-kirana`** from the old settings (the old `ADMIN_PASSWORD` becomes its argon2 password hash), gives it **all** existing rows, makes `shop_id` required, swaps the old "unique name" indexes for per-shop ones, and prints how many rows moved per table. It never deletes a row and never prints a password. Running it again moves nothing. Until it has run, the app refuses to start on an old database and says so. The shop gets no recovery codes (they cannot be shown twice); log in and make them on `/admin/settings`.
+
 ## Online shop
 
-The shop page (`/`) works like this:
+The shop page (`/s/<shop id>/`) works like this:
 
 1. **Browse.** A slim green header (shop name, a short line, search, cart button) is followed by **offer banners** (three flat colour strips: side by side on a computer, one at a time on a phone, rotating every 4 seconds and still when someone prefers less motion; the texts are in `components/shop/OfferBanners.tsx` for now) and a **Shop by category** grid of square photo tiles (4 per row on a phone, up to 8 on a computer). While browsing, categories also appear as a slim sticky rail on the left (computers) or a sticky row of chips with small round photos under the search bar (phones). The search bar stays stuck to the top on phones. Tapping a category scrolls smoothly to it, and the category you are looking at is highlighted while you scroll.
    Product cards have a square photo (or a letter tile when there is no photo), the name (2 lines at most), the unit in grey, the price in bold and an outlined **ADD** button. The grid is 2 cards per row on small phones, 3 on larger phones and tablets, 4 or 5 on computers. There are no emojis anywhere.
@@ -374,7 +443,7 @@ The shop page (`/`) works like this:
    - checks that every product exists and is available,
    - uses the **current database prices** and works out every line and the total (it never trusts the browser's prices),
    - saves the order and its items (with the name and price copied at that moment, so a later price change never changes an old order),
-   - builds the message and a `wa.me` link to `SHOP_WHATSAPP_NUMBER`.
+   - builds the message and a `wa.me` link to the shop's own WhatsApp number (from its settings).
    If an item became unavailable or a price changed since the customer added it, nothing is saved. The customer sees what changed, the cart is updated, and they press the button again.
 6. **Thank you.** The browser opens the WhatsApp link, empties the cart and shows the order number with an "Open WhatsApp again" button (browsers sometimes block the window that opens by itself). The order reaches the shop when the customer presses send in WhatsApp.
 
@@ -388,7 +457,8 @@ The **Products** page (`/admin/products`) is where prices are set.
 
 - Change a name, unit or price in its row. It is saved when you leave the box or press Enter. A price must be a whole number of rupees, 1 or more.
 - The switch next to each item marks it **In stock** or **Out of stock**. Out of stock items stay on the shop page, greyed out, and cannot be ordered.
-- Add products at the bottom of each category. Delete a product with the bin button (it asks first). Old orders keep their own copy of the name and price.
+- **Add product** form (category from a list or a new one, name, price, unit, optional stock, then a photo) and **Quick add** for 10 to 20 products at once. A search box, a category filter and the chips All / In stock / Out of stock / Low stock help in a long list. A new shop sees a 3 step checklist: add products, add photos, share the shop link.
+- Delete a product with the bin button (it asks first). Old orders keep their own copy of the name and price.
 - Add, rename, reorder and delete categories. A category can only be deleted when it has no products.
 - Tap the small picture at the start of a row (or of a category) to open the **photo box**: see "Product and category photos".
 - The search box here understands Hinglish too.
@@ -398,7 +468,7 @@ The **AI uses the same prices.** When a note has items but no amount ("Sharma ji
 - When a note says only "dal" or "rice", the **first matching product** (in the order on the Products page) is used. Use the arrows to choose which one is first.
 - A pack size is understood: "500 g dal" costs half of "Toor dal, 1 kg", and "2 dozen ande" costs 24 pieces of "Eggs, 6 pieces". When a note matches a pack (for example "1 kg ghee" and a "Ghee, 1 kg" product exists), that pack is used.
 - If a product matches but the unit does not fit (kg of eggs), the amount stays unknown and the app asks. It never falls back to a guess.
-- The first time the app starts, a starter catalogue of 60 items in 13 categories is added, but only when the products table is empty. Names are generic (no brands, no pictures). If you later delete every product and restart, the starter catalogue is added again.
+- A **new shop starts empty**. The starter catalogue of 60 items in 13 categories (`database.seed_catalogue(shop_id)`) is used by the evals and tests, and the shop `sharma-kirana` keeps the products it already had.
 
 ## Orders and the khata
 
@@ -413,24 +483,27 @@ The same count of new orders shows as a badge in the menu and as a box on the Da
 
 ## Login and security
 
-- Every `/admin` page and every private API route needs the shopkeeper login. Open an admin page while logged out and you are sent to `/admin/login`. The pages themselves are plain files with no data in them; all data comes from the API, which answers `401` without the cookie. The shop page, the catalogue, `POST /api/orders` and `/api/health` stay open.
-- You log in with the single `ADMIN_PASSWORD`. It is compared with `secrets.compare_digest`, so timing reveals nothing. After 10 tries in 15 minutes from one address the login answers `429`.
-- A correct password sets a cookie that is **signed** with `SESSION_SECRET`, **HTTP-only** (page scripts cannot read it), `SameSite=Lax`, **Secure** on every real domain (only plain `localhost` is exempt) and valid for 7 days. Changing `SESSION_SECRET` logs everyone out. The **Log out** button removes the cookie.
-- The in-memory rate limits restart with the server.
+- Every `/admin` page and every private API route needs the owner login. Open an admin page while logged out and you are sent to `/owner/login`. The pages themselves are plain files with no data in them; all data comes from the API, which answers `401` without a valid cookie. The home page, the shop pages, the catalogue, `POST /api/shops/{slug}/orders`, the owner sign up, login and forgot password routes and `/api/health` stay open.
+- Passwords and recovery codes are hashed with **argon2id** (`argon2-cffi`, the OWASP minimum settings). Only hashes are stored. Checking an unknown Shop ID takes as long as checking a real one.
+- The cookie is **signed** with `SESSION_SECRET` and contains only the `shop_id`, **HTTP-only**, `SameSite=Lax`, **Secure** on every real domain (only plain `localhost` is exempt) and valid for 7 days. Changing `SESSION_SECRET` logs everyone out and stops old bill links. **Log out** removes the cookie.
+- The rate limits are listed under "Owner accounts". They live in memory and restart with the server.
 
 ## Database tables
 
-The three udhaar tables (`customers`, `transactions`, `reminders`) are unchanged. Five tables were added for the shop, and `init_db()` creates them (and the two `image_id` columns) if they are missing:
-
 | Table | Columns |
 | --- | --- |
-| `categories` | `id`, `name` (unique, ignoring capitals), `emoji` (kept in the database, no longer shown), `sort_order`, `created_at`, `image_id` |
-| `products` | `id`, `category_id`, `name`, `price` (whole rupees, must be above 0), `unit` (for example `1 kg`), `is_available`, `sort_order`, `created_at`, `image_id` |
-| `orders` | `id`, `customer_name`, `customer_phone`, `address`, `landmark`, `note`, `total`, `status` (`new`, `confirmed`, `delivered` or `cancelled`), `created_at`, plus `khata_added_at` and `khata_transaction_id` (set when the order is added to the khata) |
-| `order_items` | `id`, `order_id`, `product_id`, `product_name`, `unit`, `price`, `quantity`, `line_total` (name and price are copied at order time) |
-| `product_images` | `id`, `data` (the WebP picture as `bytea`), `content_type`, `width`, `height`, `source` (`pexels`, `upload` or `ai`), `photographer`, `source_url`, `prompt` (the AI prompt, so a picture can be drawn again), `created_at` |
+| `shops` | `id`, `slug` (the Shop ID, unique), `name`, `owner_name`, `whatsapp_number`, `address`, `phone`, `free_delivery_above` (rupees, 0 = no offer), `overdue_days`, `password_hash` (argon2), `created_at` |
+| `shop_recovery_codes` | `id`, `shop_id`, `code_hash` (argon2), `used_at`, `created_at` |
+| `customers` | `id`, `shop_id`, `name` (unique per shop, ignoring capitals), `phone`, `address`, `created_at` |
+| `transactions` | `id`, `shop_id`, `customer_id`, `type` (`credit` or `payment`), `amount`, `items`, `created_at` |
+| `reminders` | `id`, `shop_id`, `customer_id`, `message`, `status`, `created_at`, `sent_at` |
+| `categories` | `id`, `shop_id`, `name` (unique per shop), `name_hi`, `name_mr`, `emoji`, `sort_order`, `image_id`, `created_at` |
+| `products` | `id`, `shop_id`, `category_id`, `name`, `name_hi`, `name_mr`, `price` (whole rupees, above 0), `unit`, `is_available`, `stock_quantity` (empty = not counted), `sort_order`, `image_id`, `created_at` |
+| `orders` | `id`, `shop_id`, `customer_name`, `customer_phone`, `address`, `landmark`, `note`, `total`, `status`, `created_at`, `khata_added_at`, `khata_transaction_id`, `stock_deducted_at` |
+| `order_items` | `id`, `shop_id`, `order_id`, `product_id`, `product_name`, `unit`, `price`, `quantity`, `line_total` (name and price are copied at order time) |
+| `product_images` | `id`, `shop_id`, `data` (WebP as `bytea`), `content_type`, `width`, `height`, `source` (`pexels`, `upload` or `ai`), `photographer`, `source_url`, `prompt`, `created_at` |
 
-`products.name_hi`, `products.name_mr`, `categories.name_hi` and `categories.name_mr` are optional names in Hindi and Marathi (empty means: show English). The `source` rule of `product_images` was widened to also allow `ai`. `products.image_id` and `categories.image_id` are nullable links to `product_images` (if a photo row is deleted the link becomes empty). Nothing was removed or renamed. A photo row that no product or category uses any more is deleted together with its last user.
+`shop_id` is required (`NOT NULL`, a foreign key to `shops`) and indexed on every shop table. `init_db()` only ever adds tables, columns and indexes. Nothing is dropped or renamed except the two old global unique indexes, which the migration replaces by per-shop ones. A photo row that no product or category uses any more is deleted together with its last user.
 
 ## The theme
 
@@ -522,7 +595,7 @@ python -m app.translate_catalogue --force  # write every name again (replaces ed
 
 ## Free delivery
 
-`FREE_DELIVERY_ABOVE` in `.env` (default **99**) is the one number behind free delivery. The server sends it with the shop catalogue, and the website uses it for:
+The **free delivery amount** of a shop (default **99**, edited on `/admin/settings`, stored in `shops.free_delivery_above`) is the one number behind free delivery. The server sends it with the shop catalogue, and the website uses it for:
 
 - the banner ("Free delivery above Rs. 99", in all three languages; with `0` the banner disappears),
 - the cart and the checkout: a small progress message, "Add Rs. 24 more for free delivery", until the total reaches the amount, then "You get free delivery",
@@ -530,9 +603,9 @@ python -m app.translate_catalogue --force  # write every name again (replaces ed
 
 The rule lives in one place on each side (`app/delivery.py` and `frontend/lib/delivery.ts`): an order of exactly the amount or more is free. Free delivery here is a message to the customer; the delivery itself is arranged on WhatsApp like the payment.
 
-## Navbar login button
+## Navbar buttons
 
-The shop header has a **Shop login** button on the right (with a store icon; an icon-only button with an aria label on phones). If the shopkeeper is already logged in it changes to **Dashboard** and goes straight to `/admin/dashboard`. The old "Shopkeeper login" link in the footer is gone.
+The shop header has **Change shop** (back to the home page to type another Shop ID) and **Shop login** on the right (icon-only with an aria label on phones). **Shop login** opens `/owner/login` with this shop's Shop ID filled in. If the owner of *this* shop is already logged in it changes to **Dashboard** and goes straight to `/admin/dashboard`.
 
 ## Dashboard
 
@@ -653,13 +726,20 @@ python -m evals.evaluate
 
 The evals price items from the fixed starter catalogue, not from your products table, so editing prices never changes their result. The script pauses between messages because the free Gemini plan allows about 15 requests per minute, so a full run takes a few minutes. Last run: **34 of 34 correct (100%)**, including all 9 voice-style messages.
 
-**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules, the routing functions, the translation table (every sentence exists in all three languages), the numbers behind the charts, the bill (grouping by day, previous balance, totals and the endpoint), the speech providers (Sarvam first, Gemini as the fallback, and the `/api/voice` endpoint) and the "one total for many items" rule with a fake model. Languages and AI pictures are covered by `tests/test_languages_ai.py`: the free delivery rule, the language fallback (a missing translation shows English), search in English, Hinglish, Hindi and Marathi, the AI prompt and subjects, reading Gemini's answer, its error codes, the generation script (retries, free plan stop, text redraws) and the routes that carry the new fields. Photos, messages and bills are covered by `tests/test_photos_messages.py`: upload checks (type, 5 MB limit, damaged and fake pictures), the resize to WebP, the Pexels helper with a fake internet, the exact bill, order and reminder messages (including the 15 day cut off), the signed bill link (valid, edited, wrong secret, expired, never another customer) and orders per day on Indian dates. The shop is covered too (`tests/test_shop.py`): order totals come from database prices and not from the request, bad orders are rejected (unavailable or unknown products, quantities above 50, invalid phones, too many orders), the exact WhatsApp message and link encoding, "Add to khata as udhaar" (right credit, never twice, retry after a failure), every private route answering 401 without a login, the login cookie and rate limit, Hinglish product search, and the AI price lookup. The database is replaced by a fake (and blocked by default), so they need no internet, no database and no API key.
+**Unit tests** cover the pure Python parts: price lookup, phone validation, `wa.me` links, the `check_entries` rules, the routing functions, the translation table (every sentence exists in all three languages), the numbers behind the charts, the bill (grouping by day, previous balance, totals and the endpoint), the speech providers (Sarvam first, Gemini as the fallback, and the `/api/voice` endpoint) and the "one total for many items" rule with a fake model. Languages and AI pictures are covered by `tests/test_languages_ai.py`: the free delivery rule, the language fallback (a missing translation shows English), search in English, Hinglish, Hindi and Marathi, the AI prompt and subjects, reading Gemini's answer, its error codes, the generation script (retries, free plan stop, text redraws) and the routes that carry the new fields. Photos, messages and bills are covered by `tests/test_photos_messages.py`: upload checks (type, 5 MB limit, damaged and fake pictures), the resize to WebP, the Pexels helper with a fake internet, the exact bill, order and reminder messages (including the 15 day cut off), the signed bill link (valid, edited, wrong secret, expired, never another customer) and orders per day on Indian dates. The shop is covered too (`tests/test_shop.py`): order totals come from database prices and not from the request, bad orders are rejected (unavailable or unknown products, quantities above 50, invalid phones, too many orders), the exact WhatsApp message and link encoding, "Add to khata as udhaar" (right credit, never twice, retry after a failure), every private route answering 401 without a login, the login cookie and rate limit, Hinglish product search, and the AI price lookup. The database is replaced by a fake (and blocked by default), so they need no internet, no database and no API key. `tests/test_multishop.py` covers the platform: the Shop ID rules, sign up (every box, a taken ID, hashes only), login (same answer for a wrong password and an unknown shop, the per Shop ID and per address limits), logout, forged cookies, the shop that private routes use (always the one in the cookie, even when a request names another), recovery codes (once only, loose typing, wrong shop, rate limit, new codes), settings, public routes by Shop ID, orders that refuse another shop's products, bill links, the conversation names and the migration's setting checks.
 
 ```powershell
 python -m pytest
 ```
 
-Last run: 302 passed.
+**Real database tests.** `tests/integration/test_multishop_db.py` runs the real SQL in a temporary schema of your Neon database (created and dropped by the test, your real tables are never touched). It checks that every function keeps shops apart, that stock goes down once and comes back, that a negative stock is refused, that deleting one shop leaves the other, and that the migration moves every row of an old one-shop schema, can run twice, and changes nothing when it fails. It is switched off unless you ask for it:
+
+```powershell
+$env:HK_INTEGRATION = "1"
+python -m pytest tests/integration -q
+```
+
+Last run: see the end of this file.
 
 ## Deploy on Render (one service)
 
@@ -680,17 +760,15 @@ The `Dockerfile` builds the Next.js static export (the `frontend/public/images` 
 | --- | --- | --- |
 | `GEMINI_API_KEY` | yes | Your Gemini key |
 | `DATABASE_URL` | yes | The Neon connection string. **Use the plain string from Neon's Connect button, without the `hostaddr=` part** that you added on your own computer to get around a DNS block: that part pins one IP address, and Render does not need it |
-| `ADMIN_PASSWORD` | yes | The password for `/admin` |
-| `SHOP_WHATSAPP_NUMBER` | yes | `91` and 10 digits, for example `919876543210` |
 | `SESSION_SECRET` | automatic | Render generates it (`generateValue: true`). Changing it logs everyone out and breaks sent bill links |
-| `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE`, `OVERDUE_DAYS`, `CHAT_MODEL` | no | Leave empty for the defaults |
-| `FREE_DELIVERY_ABOVE`, `IMAGE_MODEL` | no | Already filled (`99` and `gemini-nano-banana-2.1`) |
+| `CHAT_MODEL` | no | Leave empty for the default |
+| `IMAGE_MODEL` | no | Already filled (`gemini-nano-banana-2.1`) |
 | `PEXELS_API_KEY`, `SARVAM_API_KEY`, `WHATSAPP_*`, `LANGFUSE_*` | no | Only if you use them |
 
 3. Deploy. The first build takes a few minutes. When the health check passes, open the Render URL: the shop is at `/` and the shopkeeper login at `/admin`.
-4. Open `/admin`, log in, and check Products, Orders and the Dashboard.
+4. Open the Render URL, choose **Shop owner** and **Create your shop** (or log in as `sharma-kirana` if you moved from the one shop version), and check Products, Orders and the Dashboard. Shop names, WhatsApp numbers and passwords are not environment variables any more: each owner sets them in the app.
 
-**What happens on the first start.** The app creates the tables it needs (it only adds, it never deletes), adds the 60 starter products if the products table is empty, and opens its connections to Neon. If you already used the same Neon database from your own computer, nothing is lost and nothing is added twice, because the shop data lives in the database, not on the server.
+**What happens on the first start.** The app creates the tables it needs (it only adds, it never deletes) and opens its connections to Neon. On a database from the one shop version it stops and tells you to run `python -m app.migrate_multishop` first (run it on your own computer, once). The shop data lives in the database, not on the server.
 
 **What is stored where (so a restart loses nothing).**
 - Customers, orders, products, prices, translations and the pictures uploaded or made on the Products page: in the Neon database.
@@ -712,15 +790,17 @@ docker run --rm -p 8000:8000 --env-file .env hisaabkitaab
 
 ## Known limitations
 
-- **One shopkeeper password.** There are no user accounts, roles or password reset. Everyone with the password has full access. To change it, change `ADMIN_PASSWORD` and restart.
+- **One login per shop.** A shop has one owner password and no staff roles; everyone with it has full access. A forgotten password is reset with a recovery code. If the owner has lost both, the platform operator has to reset the password hash in the database.
+- **No e-mail or SMS.** Sign up and password recovery use no e-mail, so the 8 recovery codes are the only way back; keep them safe.
+- **Shop IDs cannot be changed or deleted from the website.** A link and a QR code depend on the Shop ID. Deleting a shop is a script action (`database.delete_shop`).
 - **Orders are not payments.** The shop does not take money. An order is a WhatsApp message to the shop, and delivery and payment are arranged there.
 - **The order reaches the shop only when the customer presses send in WhatsApp.** The order is also saved in the Orders page right away, so a customer who never presses send still shows up there as a new order.
 - **AI pictures need a paid Gemini plan.** The free plan allows no image requests, so until billing is turned on the shop shows letter tiles. The way Gemini's image answer is read was written from the documentation and has not been tried against a real successful answer.
 - **Hindi and Marathi names are machine written.** Please read them once and fix any that sound wrong on `/admin/products`.
 - **A translated name is not used by the AI chat.** Notes are still read in English or Hinglish names; Hindi and Marathi names are for the shop page.
-- **No stock counts.** An item is either available or out of stock.
+- **Stock is optional and simple.** It goes down when the owner confirms an order, not when the customer orders, so two customers can both order the last item; the second order is then confirmed with the stock clamped at 0.
 - **Rate limits live in memory.** The login and per-address order limits reset when the server restarts (the per-phone order limit is counted in the database).
-- **One shop, one ledger.** There are no user accounts or multiple shops.
+- **Shops share one database and one set of platform keys.** All shops use the same Gemini, Sarvam and Pexels keys, and the same rate limits are in memory per server.
 - **Gemini free plan limits.** About 15 requests per minute. When it is reached the API answers with a friendly "AI is busy, try again" message.
 - **Prices are only as good as your products page.** The AI reads the prices you set. For an item that is not in the shop it falls back to the built-in list of 25 items with rough prices. The reply always says when an amount came from a price list. Unknown items or units always lead to a question.
 - **Names depend on the AI.** The model may shorten a name (for example "ZZ Test Ravi" became "Ravi"). A name must match an existing customer, ignoring capitals and words like "ji".

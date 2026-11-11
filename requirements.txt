@@ -21,8 +21,11 @@ python-multipart>=0.0.9
 # Resizing and converting product photos to WebP
 Pillow>=10,<13
 
-# Signed login cookie for the shopkeeper pages
+# Signed login cookie for the shop owner pages
 itsdangerous>=2.1,<3
+
+# Password and recovery code hashing (argon2id)
+argon2-cffi>=23.1,<26
 
 # Tracing (optional at run time)
 langfuse>=3.0,<6
