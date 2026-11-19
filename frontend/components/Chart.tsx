@@ -181,7 +181,7 @@ export default function Chart({
 
       {/* A legend is shown whenever there are two or more series */}
       {series.length > 1 && !asTable && (
-        <ul aria-label={t("chart.legend")} className="mb-2 flex flex-wrap gap-x-5 gap-y-1">
+        <ul aria-label={t("chart.legend")} className="mb-2 flex flex-wrap gap-x-6 gap-y-1">
           {series.map((s) => (
             <li key={s.key} className="flex items-center gap-2 text-sm text-muted">
               <span className="size-3 rounded-sm" style={{ background: s.color, border: s.outline ? `1.5px solid ${s.outline}` : undefined }} aria-hidden="true" />

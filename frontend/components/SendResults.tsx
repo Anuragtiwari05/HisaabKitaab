@@ -26,7 +26,7 @@ export function WhatsAppButton({ link, name }: { link: string; name: string }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={t("result.openFor", { name })}
-      className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-lg bg-action px-5 text-lg font-semibold text-white hover:bg-action-dark"
+      className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-lg bg-action px-6 text-lg font-semibold text-white hover:bg-action-dark"
     >
       <WhatsAppIcon />
       {t("result.open")}

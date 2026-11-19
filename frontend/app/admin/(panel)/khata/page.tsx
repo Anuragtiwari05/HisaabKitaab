@@ -10,13 +10,14 @@ import { useCallback, useMemo, useState } from "react";
 import BillLink from "@/components/BillLink";
 import CustomerDrawer from "@/components/CustomerDrawer";
 import { SearchIcon } from "@/components/Icons";
-import { Amount, Avatar, BalanceWord, EmptyState, ErrorBox, ListSkeleton, PageHeader, Panel } from "@/components/ui";
+import { Amount, Avatar, BalanceWord, EmptyState, ErrorBox, ListSkeleton, PageTitle, Card } from "@/components/ui";
 import { getCustomers } from "@/lib/api";
 import { formatDate, formatRupees } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { showPhone } from "@/lib/phone";
 import type { Customer } from "@/lib/types";
 import { useAsync } from "@/lib/useAsync";
+import { inputClass, PageContainer } from "@/components/layout";
 
 export default function KhataPage() {
   const { t, locale } = useI18n();
@@ -39,8 +40,8 @@ export default function KhataPage() {
   const lastPayment = (customer: Customer) => formatDate(customer.last_payment, locale, t("common.never"));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5">
-      <PageHeader
+    <PageContainer size="default">
+      <PageTitle
         title={t("khata.title")}
         subtitle={data ? `${t("khata.subtitle")} · ${t("khata.count", { count: data.length })}` : t("khata.subtitle")}
       />
@@ -56,7 +57,7 @@ export default function KhataPage() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("khata.searchPlaceholder")}
-          className="min-h-11 w-full rounded-md border border-line-strong bg-surface pl-10 pr-3 hover:border-ink/40"
+          className={`${inputClass} pl-10`}
         />
       </div>
 
@@ -64,7 +65,7 @@ export default function KhataPage() {
       {error !== undefined && <ErrorBox error={error} onRetry={reload} />}
 
       {data && customers.length === 0 && (
-        <Panel>
+        <Card>
           {data.length === 0 ? (
             <EmptyState
               title={t("khata.emptyTitle")}
@@ -75,13 +76,13 @@ export default function KhataPage() {
           ) : (
             <EmptyState title={t("khata.noMatchTitle")} text={t("khata.noMatchText")} />
           )}
-        </Panel>
+        </Card>
       )}
 
       {customers.length > 0 && (
         <>
           {/* Wide screens: a table */}
-          <Panel flush className="hidden overflow-hidden md:block">
+          <Card flush className="hidden overflow-hidden xl:block">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
@@ -128,10 +129,10 @@ export default function KhataPage() {
                 ))}
               </tbody>
             </table>
-          </Panel>
+          </Card>
 
           {/* Phones: a simple list */}
-          <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface md:hidden">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-card xl:hidden">
             {customers.map((customer) => (
               <li key={customer.id}>
                 <button
@@ -168,6 +169,6 @@ export default function KhataPage() {
       )}
 
       {selected && <CustomerDrawer customer={selected} onClose={closeDrawer} onChanged={reload} />}
-    </div>
+    </PageContainer>
   );
 }

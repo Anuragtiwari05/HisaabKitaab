@@ -17,7 +17,7 @@ export function AddButton({ name, onAdd }: { name: string; onAdd: () => void }) 
       type="button"
       onClick={onAdd}
       aria-label={t("shop.addAria", { name })}
-      className="min-h-11 w-full rounded-lg border-2 border-leaf bg-surface px-3 text-sm font-bold uppercase tracking-wide text-action hover:bg-yellow-light"
+      className="anim-swap min-h-11 w-full rounded-lg border-2 border-leaf bg-surface px-3 text-sm font-bold uppercase tracking-wide text-action hover:bg-yellow-light"
     >
       {t("shop.add")}
     </button>
@@ -45,7 +45,7 @@ export function Stepper({
     <div
       role="group"
       aria-label={t("shop.quantityOf", { name })}
-      className={`items-center justify-between overflow-hidden rounded-lg bg-leaf text-leaf-ink ${fullWidth ? "flex w-full" : "inline-flex"}`}
+      className={`anim-swap items-center justify-between overflow-hidden rounded-lg bg-leaf text-leaf-ink ${fullWidth ? "flex w-full" : "inline-flex"}`}
     >
       <button type="button" onClick={() => onChange(quantity - 1)} aria-label={t("shop.removeOne", { name })} className={button}>
         <MinusIcon width={18} height={18} />

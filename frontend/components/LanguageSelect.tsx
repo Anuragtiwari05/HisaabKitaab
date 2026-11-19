@@ -22,7 +22,7 @@ export default function LanguageSelect({ compact = false }: { compact?: boolean 
         value={lang}
         onChange={(event) => setLang(event.target.value as Lang)}
         className={`min-h-11 cursor-pointer appearance-none rounded-md border border-line-strong bg-surface py-2 font-medium hover:border-brand ${
-          compact ? "pl-8 pr-6 text-sm sm:pl-9 sm:pr-9 sm:text-base" : "pl-9 pr-9"
+          compact ? "pl-8 pr-6 text-base sm:pl-9 sm:pr-9" : "pl-9 pr-9 text-base"
         }`}
       >
         {LANGUAGES.map((language) => (

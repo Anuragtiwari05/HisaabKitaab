@@ -2,8 +2,7 @@
 // Job of this file: what the customer's browser remembers about shops (localStorage only,
 // nothing is sent to the server):
 //   active shop   the shop the customer used last. The home page opens it again by itself.
-//   recent shops  the last 5 different shops, newest first, shown on the home page and on the
-//                 "Shop not found" page so the customer can jump back.
+//   recent shops  the last 5 different shops, newest first (the home page uses their names).
 // Every read and write is wrapped, because storage can be blocked (private windows).
 
 import { useSyncExternalStore } from "react";
@@ -64,6 +63,11 @@ function subscribe(listener: () => void): () => void {
 /** The last 5 shops this browser opened (the server render shows none). */
 export function useRecentShops(): RecentShop[] {
   return useSyncExternalStore(subscribe, getRecent, () => EMPTY);
+}
+
+/** The same list, read once (for code that is not a component). */
+export function getRecentShops(): RecentShop[] {
+  return getRecent();
 }
 
 /** The Shop ID of the shop used last, or "" when there is none. */

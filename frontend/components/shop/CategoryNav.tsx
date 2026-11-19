@@ -66,7 +66,7 @@ export function CategoryRail({ categories, activeId, onSelect }: NavProps) {
   return (
     <nav
       aria-label={t("shop.categories")}
-      className="no-scrollbar sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto rounded-xl border border-line bg-surface p-2 lg:block"
+      className="no-scrollbar sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-card lg:block"
     >
       <ul className="space-y-0.5">
         {categories.map((category) => {
@@ -77,7 +77,7 @@ export function CategoryRail({ categories, activeId, onSelect }: NavProps) {
                 type="button"
                 onClick={() => onSelect(category.id)}
                 aria-current={active ? "true" : undefined}
-                className={`flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[15px] font-medium ${
+                className={`flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left text-[15px] font-medium ${
                   active ? "bg-yellow-light text-ink ring-1 ring-primary-dark" : "hover:bg-canvas"
                 }`}
               >

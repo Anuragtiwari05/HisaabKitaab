@@ -16,7 +16,8 @@ import { useAsync } from "@/lib/useAsync";
 import Invoice from "./Invoice";
 import { PrinterIcon } from "./Icons";
 import LanguageSelect from "./LanguageSelect";
-import { ErrorBox, ListSkeleton, Panel } from "./ui";
+import { PageContainer, SiteHeader } from "./layout";
+import { ErrorBox, ListSkeleton, Card } from "./ui";
 
 export default function PublicBill() {
   const { t } = useI18n();
@@ -29,20 +30,19 @@ export default function PublicBill() {
 
   return (
     <div className="min-h-dvh">
-      <header className="flex h-14 items-center justify-between gap-3 bg-primary px-4 text-on-primary print:hidden">
-        <p className="text-lg font-bold">HisaabKitaab</p>
-        <LanguageSelect />
-      </header>
+      <SiteHeader size="narrow">
+        <LanguageSelect compact />
+      </SiteHeader>
 
-      <main className="mx-auto max-w-4xl px-4 py-5 print:max-w-none print:p-0">
+      <PageContainer as="main" size="narrow" className="print:max-w-none print:p-0">
         {loading && !bill && <ListSkeleton rows={4} />}
 
         {invalid && (
-          <Panel>
+          <Card>
             <p role="alert" className="py-6 text-center text-lg font-semibold">
               {t("publicBill.invalid")}
             </p>
-          </Panel>
+          </Card>
         )}
         {!invalid && error !== undefined && <ErrorBox error={error} onRetry={reload} />}
 
@@ -53,7 +53,7 @@ export default function PublicBill() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-action px-5 font-semibold text-white hover:bg-action-dark"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-action px-6 font-semibold text-white hover:bg-action-dark"
               >
                 <PrinterIcon width={20} height={20} />
                 {t("bill.print")}
@@ -62,7 +62,7 @@ export default function PublicBill() {
             <Invoice bill={bill} />
           </>
         )}
-      </main>
+      </PageContainer>
     </div>
   );
 }

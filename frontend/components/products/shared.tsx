@@ -7,9 +7,10 @@
 
 import { useI18n, type Key } from "@/lib/i18n";
 import type { PhotoInfo } from "@/lib/types";
+import { inputClass } from "../layout";
 import ProductImage from "../shop/ProductImage";
 
-export const field = "min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 hover:border-ink/40";
+export const field = inputClass;
 export const invalidField = "border-credit";
 export const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-md border border-line-strong bg-surface hover:border-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:bg-surface";

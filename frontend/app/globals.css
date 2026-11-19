@@ -25,6 +25,18 @@
   --color-action: #0c831f;           /* white text on it is 4.9 to 1 */
   --color-action-dark: #0a6b19;      /* hover (white text 6.7 to 1) */
 
+  /* ---------- Depth and warmth (new): soft backgrounds, hero gradient, shadows ---------- */
+  --color-cream: #fffbea;            /* the light end of the yellow gradient, and warm section bands */
+  --color-hero-from: #fee9a0;        /* hero gradient start: dark text (13.6 to 1) or grey text (4.75 to 1) only, never red or green */
+  --color-hero-via: #fff3c4;
+  --color-hero-to: #fffdf4;
+  --color-section: #e9edf6;          /* a band that stands out a little from the page, for alternate sections */
+
+  --shadow-card: 0 1px 2px rgb(31 31 31 / 0.06), 0 2px 8px rgb(31 31 31 / 0.06);
+  --shadow-card-hover: 0 4px 8px rgb(31 31 31 / 0.08), 0 14px 28px rgb(31 31 31 / 0.14);
+  --shadow-header: 0 1px 0 rgb(31 31 31 / 0.06), 0 3px 10px rgb(201 148 0 / 0.28);
+  --shadow-sheet: 0 -6px 24px rgb(31 31 31 / 0.18);
+
   /* ---------- Page, cards and lines ---------- */
   --color-canvas: #f4f6fb;           /* page background */
   --color-surface: #ffffff;          /* cards */
@@ -139,26 +151,107 @@ button:not(:disabled):active {
   40% { transform: translateY(-3px); opacity: 1; }
 }
 
-/* The customer panel slides in from the right */
+/* ---------- Motion ----------
+   Rules: only transform and opacity move, each animation takes 200 to 500 ms, and
+   everything is switched off for people who asked for less motion (see the end of this block). */
+@keyframes hk-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hk-pop {
+  from { transform: translateY(12px) scale(0.97); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
 @keyframes hk-slide-in {
   from { transform: translateX(32px); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+  to { transform: none; opacity: 1; }
 }
-
-/* The phone cart slides up from the bottom */
 @keyframes hk-slide-up {
   from { transform: translateY(32px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes hk-swap {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }
 
-/* The cart panel: slides up on phones, slides in from the right on wide screens */
-.cart-panel {
-  animation: hk-slide-up 0.2s ease-out;
-}
+/* A dark veil behind a dialog, drawer or sheet */
+.anim-fade { animation: hk-fade 0.2s ease-out; }
+/* A centred card or dialog: fades in and rises a little */
+.anim-pop { animation: hk-pop 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* A bottom sheet on phones; a drawer from the right on computers */
+.anim-sheet { animation: hk-slide-up 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
 @media (min-width: 1024px) {
-  .cart-panel {
-    animation: hk-slide-in 0.2s ease-out;
+  .anim-sheet { animation: hk-slide-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+}
+/* A side drawer (order, customer): slides in from the right on every screen size */
+.anim-drawer { animation: hk-slide-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* A dialog: a bottom sheet on phones, a centred card that rises a little from 640px */
+.anim-dialog { animation: hk-slide-up 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@media (min-width: 640px) {
+  .anim-dialog { animation: hk-pop 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+}
+
+/* ADD turns into the stepper (and back) with a small grow */
+.anim-swap { animation: hk-swap 0.2s ease-out; }
+/* The cart keeps its old name */
+.cart-panel { animation: hk-slide-up 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@media (min-width: 1024px) {
+  .cart-panel { animation: hk-slide-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+}
+
+/* A card that lifts when you point at it. The bigger shadow is on a layer that only fades in,
+   so only transform and opacity are animated. Put it on the card, not on a <Reveal> wrapper. */
+@utility lift {
+  position: relative;
+  transition: transform 0.2s ease;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--shadow-card-hover);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
   }
+  &:hover { transform: translateY(-2px); }
+  &:hover::after { opacity: 1; }
+}
+
+/* Gradients: hero areas and banners (yellow to cream), and the page header (a touch lighter at the top) */
+@utility bg-hero {
+  background-image: linear-gradient(135deg, var(--color-hero-from) 0%, var(--color-hero-via) 55%, var(--color-hero-to) 100%);
+}
+/* The softer gradient for areas that hold red or green text (money, errors): cream to white, so those
+   colours keep 4.5 to 1 or more. The stronger bg-hero is only for dark or grey text. */
+@utility bg-hero-soft {
+  background-image: linear-gradient(135deg, var(--color-cream) 0%, #ffffff 100%);
+}
+@utility bg-header {
+  background-image: linear-gradient(180deg, #fad65a 0%, var(--color-primary) 100%);
+}
+
+/* ---------- Scroll reveal (see components/motion.tsx) ----------
+   Hidden only when JavaScript runs (layout.tsx adds the class "js" to <html>) and the person has not
+   asked for less motion. Content is NEVER stuck hidden: with JavaScript off nothing is hidden, and if
+   the page has not started within 3 seconds layout.tsx adds "hk-failsafe", which shows everything. */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-reveal]:not([data-in]) {
+    opacity: 0;
+    transform: translate3d(var(--reveal-x, 0px), var(--reveal-y, 24px), 0);
+  }
+  .js [data-reveal][data-from="left"] { --reveal-x: -32px; --reveal-y: 0px; }
+  .js [data-reveal][data-from="right"] { --reveal-x: 32px; --reveal-y: 0px; }
+  .js [data-reveal][data-from="none"] { --reveal-x: 0px; --reveal-y: 0px; }
+  .js [data-reveal]:not([data-done]) {
+    transition: opacity 0.45s ease-out, transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+}
+.hk-failsafe [data-reveal] {
+  opacity: 1 !important;
+  transform: none !important;
 }
 
 /* The shimmer on loading placeholders */
@@ -178,11 +271,17 @@ button:not(:disabled):active {
   transition: transform 0.45s ease;
 }
 
+/* Less motion: no animation at all, and everything is shown at once */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 
@@ -198,6 +297,12 @@ button:not(:disabled):active {
    bill controls are hidden with Tailwind's print: classes. The rules below
    remove colours and backgrounds so the paper copy is plain black on white. */
 @media print {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
   @page {
     size: A4;
     margin: 12mm;

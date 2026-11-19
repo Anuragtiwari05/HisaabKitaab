@@ -9,6 +9,7 @@
 # forge it, and it is HTTP-only, so JavaScript on the page cannot read it.
 # The passwords themselves are checked in shops.py (argon2).
 
+import ipaddress
 import time
 from collections import defaultdict, deque
 from typing import Annotated
@@ -49,9 +50,19 @@ def read_session_token(token: str | None) -> int | None:
 def _use_secure_cookie(request: Request) -> bool:
     """
     The cookie is marked Secure (sent over https only) everywhere except on
-    your own computer, where http://localhost has no https.
+    your own computer and your own home network, where plain http is all there
+    is: http://localhost, and a phone on the same Wi-Fi opening something like
+    http://192.168.1.5:8000. A real website always has a domain name, never a
+    private address, so it stays Secure.
     """
-    return request.url.hostname not in ("localhost", "127.0.0.1", "::1", "testserver")
+    host = request.url.hostname or ""
+    if host in ("localhost", "testserver"):
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return True  # a domain name
+    return not (address.is_loopback or address.is_private)
 
 
 def set_login_cookie(request: Request, response: Response, shop_id: int) -> None:

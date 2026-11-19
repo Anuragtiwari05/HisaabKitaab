@@ -10,9 +10,10 @@ import { useRef, useState, type FormEvent } from "react";
 import { addCategory, addProduct, ApiError, errorKey } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import type { AdminCategory, AdminProduct } from "@/lib/types";
-import { COMMON_UNITS, field, FieldError, invalidField, NEW_CATEGORY, OTHER_UNIT, parsePrice, parseStock, plainButton, primaryButton } from "./shared";
+import { COMMON_UNITS, field, FieldError, invalidField, NEW_CATEGORY, OTHER_UNIT, parsePrice, plainButton, primaryButton } from "./shared";
+import StockStepper from "./StockStepper";
 
-type Box = "category" | "newCategory" | "name" | "price" | "unit" | "stock";
+type Box = "category" | "newCategory" | "name" | "price" | "unit";
 
 export default function AddProductForm({
   categories,
@@ -37,7 +38,7 @@ export default function AddProductForm({
   const [price, setPrice] = useState("");
   const [unitChoice, setUnitChoice] = useState(COMMON_UNITS[0]);
   const [unitOther, setUnitOther] = useState("");
-  const [stock, setStock] = useState("");
+  const [stock, setStock] = useState<number | null>(null);
   const [problems, setProblems] = useState<Partial<Record<Box, Key>>>({});
   const [formError, setFormError] = useState<Key | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,11 +56,9 @@ export default function AddProductForm({
     const parsedPrice = parsePrice(price);
     if (parsedPrice === null) found.price = "products.priceInvalid";
     if (unit === "") found.unit = "products.unitRequired";
-    const parsedStock = parseStock(stock);
-    if (!parsedStock.ok) found.stock = "products.stockInvalid";
     setProblems(found);
     setFormError(null);
-    if (Object.keys(found).length > 0 || parsedPrice === null || !parsedStock.ok) return;
+    if (Object.keys(found).length > 0 || parsedPrice === null) return;
 
     setBusy(true);
     let categoryId = Number(category);
@@ -79,10 +78,10 @@ export default function AddProductForm({
         setNewCategory("");
         onChanged();
       }
-      const created = await addProduct({ category_id: categoryId, name: name.trim(), price: parsedPrice, unit, stock_quantity: parsedStock.value });
+      const created = await addProduct({ category_id: categoryId, name: name.trim(), price: parsedPrice, unit, stock_quantity: stock });
       setName("");
       setPrice("");
-      setStock("");
+      setStock(null);
       onAdded(created);
       nameRef.current?.focus(); // ready for the next product
     } catch (problem) {
@@ -95,7 +94,7 @@ export default function AddProductForm({
   const describe = (box: Box) => (problems[box] ? `add-${box}-error` : undefined);
 
   return (
-    <form onSubmit={submit} noValidate aria-labelledby="add-product-title" className="mb-4 rounded-md border border-line bg-surface p-4">
+    <form onSubmit={submit} noValidate aria-labelledby="add-product-title" className="mb-4 rounded-lg border border-line bg-surface shadow-card p-4">
       <h2 id="add-product-title" className="mb-3 text-base font-semibold">
         {t("products.addFormTitle")}
       </h2>
@@ -211,25 +210,8 @@ export default function AddProductForm({
         </div>
 
         <div>
-          <label htmlFor="add-stock" className="mb-1 block text-sm font-medium">
-            {t("stock.optional")}
-          </label>
-          <input
-            id="add-stock"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={1}
-            value={stock}
-            onChange={(event) => setStock(event.target.value)}
-            aria-invalid={Boolean(problems.stock)}
-            aria-describedby={problems.stock ? "add-stock-error" : "add-stock-hint"}
-            className={`${field} tabular-nums ${problems.stock ? invalidField : ""}`}
-          />
-          <p id="add-stock-hint" className="mt-1 text-sm text-muted">
-            {t("stock.hint")}
-          </p>
-          <FieldError id="add-stock-error" messageKey={problems.stock} />
+          <p className="mb-1 text-sm font-medium">{t("stock.label")}</p>
+          <StockStepper value={stock} onChange={setStock} label={t("stock.label")} />
         </div>
       </div>
 

@@ -58,7 +58,7 @@ export default function OwnerForgotPage() {
     const advice: Key | null = codesLeft === 0 ? "owner.forgot.codesNone" : codesLeft < LOW_CODES ? "owner.forgot.codesLow" : null;
     return (
       <OwnerFrame>
-        <h1 className="mt-4 text-[22px] font-semibold leading-tight">{t("owner.forgot.doneTitle")}</h1>
+        <h1 className="mt-4 text-2xl font-bold leading-tight">{t("owner.forgot.doneTitle")}</h1>
         <p className="mt-1 text-muted">{t("owner.forgot.doneText")}</p>
         <p className="mt-4">{t("owner.forgot.codesLeft", { count: codesLeft })}</p>
         {advice && (
@@ -69,7 +69,7 @@ export default function OwnerForgotPage() {
         <button
           type="button"
           onClick={() => router.replace(advice ? "/admin/settings/" : "/admin/dashboard/")}
-          className="mt-5 min-h-12 w-full rounded-md bg-brand px-4 font-semibold text-white hover:bg-brand-dark"
+          className="mt-6 min-h-12 w-full rounded-md bg-brand px-4 font-semibold text-white hover:bg-brand-dark"
         >
           {t("owner.forgot.dashboard")}
         </button>
@@ -80,8 +80,8 @@ export default function OwnerForgotPage() {
   return (
     <OwnerFrame>
       <form onSubmit={submit} noValidate>
-        <h1 className="mt-4 text-[22px] font-semibold leading-tight">{t("owner.forgot.title")}</h1>
-        <p className="mb-5 mt-1 text-muted">{t("owner.forgot.subtitle")}</p>
+        <h1 className="mt-4 text-2xl font-bold leading-tight">{t("owner.forgot.title")}</h1>
+        <p className="mb-6 mt-1 text-muted">{t("owner.forgot.subtitle")}</p>
 
         <Field
           label={t("owner.shopId")}

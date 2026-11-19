@@ -20,7 +20,8 @@ import type { OrderStatus } from "@/lib/types";
 import { useAsync } from "@/lib/useAsync";
 import { BookIcon } from "./Icons";
 import OrderDrawer, { ORDER_STATUSES, OrderStatusTag } from "./OrderDrawer";
-import { Avatar, EmptyState, ErrorBox, ListSkeleton, PageHeader, Panel } from "./ui";
+import { Avatar, EmptyState, ErrorBox, ListSkeleton, PageTitle, Card } from "./ui";
+import { PageContainer } from "./layout";
 
 type Filter = OrderStatus | "all";
 
@@ -67,8 +68,8 @@ export default function OrdersAdmin() {
   const label = (id: number, name: string) => t("orders.open", { id, name });
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5">
-      <PageHeader title={t("orders.title")} subtitle={t("orders.subtitle")} />
+    <PageContainer size="default">
+      <PageTitle title={t("orders.title")} subtitle={t("orders.subtitle")} />
 
       {/* Status filter: a row that scrolls sideways on small phones */}
       <div role="radiogroup" aria-label={t("orders.filterLabel")} className="mb-4 flex gap-2 overflow-x-auto pb-1">
@@ -95,19 +96,19 @@ export default function OrdersAdmin() {
       {orders.error !== undefined && <ErrorBox error={orders.error} onRetry={orders.reload} />}
 
       {orders.data && list.length === 0 && (
-        <Panel>
+        <Card>
           {filter === "all" ? (
             <EmptyState title={t("orders.emptyTitle")} text={t("orders.emptyText")} />
           ) : (
             <EmptyState title={t("orders.emptyFilter")} text="" />
           )}
-        </Panel>
+        </Card>
       )}
 
       {list.length > 0 && (
         <>
           {/* Wide screens: a table */}
-          <Panel flush className="hidden overflow-hidden md:block">
+          <Card flush className="hidden overflow-hidden xl:block">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
@@ -158,10 +159,10 @@ export default function OrdersAdmin() {
                 ))}
               </tbody>
             </table>
-          </Panel>
+          </Card>
 
           {/* Phones: a simple list */}
-          <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface md:hidden">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-card xl:hidden">
             {list.map((order) => (
               <li key={order.id}>
                 <button
@@ -191,6 +192,6 @@ export default function OrdersAdmin() {
       )}
 
       {selectedId !== null && <OrderDrawer orderId={selectedId} onClose={closeDrawer} onChanged={refreshAll} />}
-    </div>
+    </PageContainer>
   );
 }

@@ -789,3 +789,18 @@ def test_the_migration_stops_before_changing_anything_when_a_setting_is_bad(chan
 def test_the_first_shop_id_is_sharma_kirana() -> None:
     assert shops.FIRST_SHOP_SLUG == "sharma-kirana"
     assert shops.slug_problem(shops.FIRST_SHOP_SLUG) is None
+
+
+def test_login_cookie_secure_flag_only_off_for_local_and_private_hosts():
+    """Secure everywhere except localhost and private network addresses (a phone on the same Wi-Fi)."""
+    from types import SimpleNamespace
+
+    from app.auth import _use_secure_cookie
+
+    def request_for(host):
+        return SimpleNamespace(url=SimpleNamespace(hostname=host))
+
+    for local in ("localhost", "127.0.0.1", "::1", "192.168.1.5", "10.156.251.155", "172.16.0.9", "testserver"):
+        assert _use_secure_cookie(request_for(local)) is False, local
+    for public in ("hisaabkitaab-vmcz.onrender.com", "8.8.8.8", "example.com"):
+        assert _use_secure_cookie(request_for(public)) is True, public

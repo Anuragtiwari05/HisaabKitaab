@@ -37,14 +37,14 @@ export default function ConfirmDialog({
   }, [onCancel]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onCancel}>
+    <div className="anim-fade fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={onCancel}>
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-text"
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-sm rounded-md border border-line bg-surface p-5"
+        className="anim-pop w-full max-w-sm rounded-lg border border-line bg-surface p-6 shadow-card-hover"
       >
         <h2 id="confirm-title" className="text-lg font-semibold">
           {title}
@@ -52,7 +52,7 @@ export default function ConfirmDialog({
         <p id="confirm-text" className="mt-1 text-muted">
           {text}
         </p>
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             ref={cancelRef}
             type="button"

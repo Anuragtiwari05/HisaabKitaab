@@ -9,6 +9,7 @@ import { useState, type FormEvent } from "react";
 import { errorKey, updateAddress, updatePhone } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import { cleanPhone, showPhone } from "@/lib/phone";
+import { inputClass } from "./layout";
 
 export default function ContactForm({
   customerId,
@@ -54,7 +55,7 @@ export default function ContactForm({
     }
   }
 
-  const fieldClass = "w-full rounded-md border border-line-strong bg-surface px-3 py-2 hover:border-ink/40";
+  const fieldClass = `${inputClass} py-3`;
 
   return (
     <form onSubmit={save} noValidate className="space-y-4">
@@ -104,7 +105,7 @@ export default function ContactForm({
         <button
           type="submit"
           disabled={saving}
-          className="min-h-11 rounded-md bg-brand px-5 font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+          className="min-h-11 rounded-md bg-brand px-6 font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
         >
           {saving ? t("common.saving") : t("customer.saveContact")}
         </button>

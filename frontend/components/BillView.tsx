@@ -21,7 +21,8 @@ import { useAsync } from "@/lib/useAsync";
 import ContactForm from "./ContactForm";
 import Invoice from "./Invoice";
 import { PrinterIcon, WhatsAppIcon } from "./Icons";
-import { EmptyState, ErrorBox, ListSkeleton, Panel, Segmented } from "./ui";
+import { EmptyState, ErrorBox, ListSkeleton, Card, Segmented } from "./ui";
+import { inputClass, PageContainer } from "./layout";
 
 type RangeChoice = "all" | "30" | "month" | "custom";
 
@@ -67,11 +68,11 @@ export default function BillView() {
 
   if (!customerId) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-5">
-        <Panel>
+      <PageContainer size="default">
+        <Card>
           <EmptyState title={t("bill.missing")} text="" actionHref="/admin/khata/" actionLabel={t("bill.back")} />
-        </Panel>
-      </div>
+        </Card>
+      </PageContainer>
     );
   }
 
@@ -98,17 +99,17 @@ export default function BillView() {
     }
   };
 
-  const dateInput = "min-h-11 rounded-md border border-line-strong bg-surface px-3 hover:border-ink/40";
+  const dateInput = inputClass.replace("w-full", "w-auto");
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-5 print:max-w-none print:p-0">
+    <PageContainer size="default" className="print:max-w-none print:p-0">
       {/* Everything inside this block is hidden when the bill is printed */}
       <div className="mb-4 space-y-4 print:hidden">
         <Link href="/admin/khata/" className="inline-flex min-h-11 items-center font-medium text-brand hover:underline">
           {t("bill.back")}
         </Link>
 
-        <Panel>
+        <Card>
           <div className="flex flex-wrap items-end gap-4">
             <Segmented label={t("bill.rangeLabel")} value={choice} onChange={setChoice} options={options} />
             {choice === "custom" && (
@@ -135,7 +136,7 @@ export default function BillView() {
               type="button"
               onClick={() => window.print()}
               disabled={!bill}
-              className="inline-flex min-h-12 items-center gap-2 rounded-md bg-brand px-5 font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+              className="inline-flex min-h-12 items-center gap-2 rounded-md bg-brand px-6 font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
             >
               <PrinterIcon width={20} height={20} />
               {t("bill.print")}
@@ -145,7 +146,7 @@ export default function BillView() {
                 href={whatsappLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-action px-5 font-semibold text-white hover:bg-action-dark"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-action px-6 font-semibold text-white hover:bg-action-dark"
               >
                 <WhatsAppIcon width={20} height={20} />
                 {t("bill.share")}
@@ -155,20 +156,20 @@ export default function BillView() {
               <button
                 type="button"
                 onClick={copyLink}
-                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-line-strong bg-surface px-5 font-semibold hover:border-leaf hover:bg-leaf-light"
+                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-line-strong bg-surface px-6 font-semibold hover:border-leaf hover:bg-leaf-light"
               >
                 {copied ? t("bill.copied") : t("bill.copyLink")}
               </button>
             )}
           </div>
-        </Panel>
+        </Card>
 
         {/* No valid phone number: ask for it instead of offering the WhatsApp button */}
         {bill && !phone && (
-          <Panel title={t("bill.addPhoneTitle")}>
+          <Card title={t("bill.addPhoneTitle")}>
             <p className="mb-4 text-muted">{t("bill.addPhoneText")}</p>
             <ContactForm customerId={bill.customer.id} phone={bill.customer.phone} address={bill.customer.address} onSaved={reload} />
-          </Panel>
+          </Card>
         )}
       </div>
 
@@ -180,6 +181,6 @@ export default function BillView() {
           <Invoice bill={bill} />
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

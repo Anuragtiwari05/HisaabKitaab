@@ -5,38 +5,39 @@
 // that was drafted, with a status tag (drafted, approved, rejected, sent,
 // failed). A table on wide screens and simple cards on a phone.
 
-import { EmptyState, ErrorBox, ListSkeleton, PageHeader, Panel, StatusTag } from "@/components/ui";
+import { EmptyState, ErrorBox, ListSkeleton, PageTitle, Card, StatusTag } from "@/components/ui";
 import { getReminders } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
+import { PageContainer } from "@/components/layout";
 
 export default function RemindersPage() {
   const { t, locale } = useI18n();
   const { data, error, loading, reload } = useAsync(getReminders);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5">
-      <PageHeader title={t("reminders.title")} subtitle={t("reminders.subtitle")} />
+    <PageContainer size="default">
+      <PageTitle title={t("reminders.title")} subtitle={t("reminders.subtitle")} />
 
       {loading && !data && <ListSkeleton rows={4} />}
       {error !== undefined && <ErrorBox error={error} onRetry={reload} />}
 
       {data && data.length === 0 && (
-        <Panel>
+        <Card>
           <EmptyState
             title={t("reminders.emptyTitle")}
             text={t("reminders.emptyText")}
             actionHref="/admin/chat/"
             actionLabel={t("khata.openChat")}
           />
-        </Panel>
+        </Card>
       )}
 
       {data && data.length > 0 && (
         <>
           {/* Wide screens: a table */}
-          <Panel flush className="hidden overflow-hidden md:block">
+          <Card flush className="hidden overflow-hidden xl:block">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
@@ -61,12 +62,12 @@ export default function RemindersPage() {
                 ))}
               </tbody>
             </table>
-          </Panel>
+          </Card>
 
           {/* Phones: cards */}
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 xl:hidden">
             {data.map((reminder) => (
-              <li key={reminder.id} className="rounded-md border border-line bg-surface p-3">
+              <li key={reminder.id} className="rounded-lg border border-line bg-surface shadow-card p-3">
                 <div className="flex items-center justify-between gap-3">
                   <p className="truncate text-lg font-semibold">{reminder.customer_name}</p>
                   <StatusTag status={reminder.status} />
@@ -78,6 +79,6 @@ export default function RemindersPage() {
           </ul>
         </>
       )}
-    </div>
+    </PageContainer>
   );
 }

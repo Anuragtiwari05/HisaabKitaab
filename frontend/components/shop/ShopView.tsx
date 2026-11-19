@@ -34,6 +34,7 @@ import CategoryTiles from "./CategoryTiles";
 import { CategoryChips, CategoryRail } from "./CategoryNav";
 import CheckoutView from "./CheckoutView";
 import OfferBanners from "./OfferBanners";
+import { PageContainer } from "../layout";
 import ProductList, { ProductSkeletons } from "./ProductList";
 import ShopHeader from "./ShopHeader";
 import ShopNotFound from "./ShopNotFound";
@@ -231,15 +232,19 @@ export default function ShopView() {
       {inShop && (
         <>
           {/* Banners and category tiles are for browsing; a search shows only the results */}
-          {browsing && !searching && <OfferBanners freeDeliveryAbove={freeDeliveryAbove} />}
-          {browsing && !searching && <CategoryTiles categories={categories} onSelect={selectCategory} />}
+          {browsing && !searching && (
+            <div className="border-b border-primary-dark/20 bg-cream pb-6">
+              <OfferBanners freeDeliveryAbove={freeDeliveryAbove} />
+              <CategoryTiles categories={categories} onSelect={selectCategory} />
+            </div>
+          )}
 
           {/* The category row sticks under the search bar on phones */}
           {browsing && categories.length > 0 && (
             <CategoryChips categories={categories} activeId={currentId} onSelect={selectCategory} />
           )}
 
-          <div className="mx-auto grid max-w-7xl gap-6 px-4 py-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <PageContainer size="full" className="grid items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_22rem]">
             {/* Left: slim category rail (wide screens) */}
             <div className="hidden lg:block">
               {browsing && categories.length > 0 && <CategoryRail categories={categories} activeId={currentId} onSelect={selectCategory} />}
@@ -278,7 +283,7 @@ export default function ShopView() {
               )}
 
               {data && data.categories.length === 0 && (
-                <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center">
+                <div className="rounded-lg border border-line bg-surface px-6 py-8 text-center shadow-card">
                   <EmptyArt Icon={BasketIcon} />
                   <p className="mt-4 text-lg font-semibold">{t("shop.setupTitle")}</p>
                   <p className="text-muted">{t("shop.setupText")}</p>
@@ -286,7 +291,7 @@ export default function ShopView() {
               )}
 
               {data && data.categories.length > 0 && categories.length === 0 && (
-                <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center">
+                <div className="rounded-lg border border-line bg-surface px-6 py-8 text-center shadow-card">
                   <EmptyArt Icon={NoResultsIcon} />
                   <p className="mt-4 text-lg font-semibold">{t("shop.noResults", { query: query.trim() })}</p>
                   <p className="text-muted">{t("shop.noResultsText")}</p>
@@ -302,11 +307,18 @@ export default function ShopView() {
 
               {data && categories.length > 0 && <ProductList categories={categories} lines={lines} />}
             </main>
-          </div>
+
+            {/* Right (from 1280px): the cart stays in view next to the products, like a quick-commerce app */}
+            <aside aria-label={t("shop.yourCart")} className="hidden xl:block">
+              <div className="sticky top-4 flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+                <CartPanel items={items} freeDeliveryAbove={freeDeliveryAbove} onCheckout={openCheckout} headingId="cart-side-heading" />
+              </div>
+            </aside>
+          </PageContainer>
 
           {/* The footer: the photo credits page (the pictures are credited there) and, when needed, the Pexels credit.
               The shopkeeper login is in the navbar. */}
-          <footer className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 px-4 pb-6 text-sm text-muted">
+          <PageContainer as="footer" size="full" flush className="flex flex-wrap items-center gap-x-6 pb-6 text-sm text-muted">
             <Link href="/credits/" className="inline-flex min-h-11 items-center underline hover:text-ink">
               {t("shop.photoCredits")}
             </Link>
@@ -315,11 +327,11 @@ export default function ShopView() {
                 {t("shop.photosBy")}
               </a>
             )}
-          </footer>
+          </PageContainer>
 
           {/* Phones: the orange bar at the bottom opens the cart sheet */}
           {data && itemCount > 0 && !cartOpen && (
-            <div className="fixed inset-x-0 bottom-0 z-40 bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(31,42,20,0.12)] lg:hidden">
+            <div className="anim-sheet fixed inset-x-0 bottom-0 z-40 bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-sheet lg:hidden">
               <button
                 type="button"
                 onClick={() => setCartOpen(true)}

@@ -31,7 +31,7 @@ export default function CartOverlay({ onClose, children }: { onClose: () => void
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40 lg:items-stretch lg:justify-end" onClick={onClose}>
+    <div className="anim-fade fixed inset-0 z-50 flex items-end bg-black/40 lg:items-stretch lg:justify-end" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"

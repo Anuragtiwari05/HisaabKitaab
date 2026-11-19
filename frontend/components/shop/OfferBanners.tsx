@@ -14,6 +14,8 @@
 import { useEffect, useState } from "react";
 import { useI18n, type Key } from "@/lib/i18n";
 import { ChatIcon, SproutIcon, TruckIcon } from "../Icons";
+import { PageContainer } from "../layout";
+import { Reveal, stagger, type RevealFrom } from "../motion";
 
 interface Banner {
   /** Translation keys of the two lines. */
@@ -27,21 +29,28 @@ interface Banner {
 }
 
 const BANNERS: Banner[] = [
-  { title: "shop.bannerDelivery", text: "shop.bannerDeliveryText", style: "bg-primary text-on-primary", Icon: TruckIcon, delivery: true },
-  { title: "shop.bannerFresh", text: "shop.bannerFreshText", style: "bg-yellow-light text-ink border border-line", Icon: SproutIcon },
+  { title: "shop.bannerDelivery", text: "shop.bannerDeliveryText", style: "bg-hero text-on-primary border border-primary-dark/30", Icon: TruckIcon, delivery: true },
+  { title: "shop.bannerFresh", text: "shop.bannerFreshText", style: "bg-cream text-ink border border-line", Icon: SproutIcon },
   { title: "shop.bannerWhatsapp", text: "shop.bannerWhatsappText", style: "bg-action text-white", Icon: ChatIcon },
 ];
 
 const ROTATE_MS = 4000;
 
+/** Blocks side by side alternate: left, (middle from the bottom), right. */
+function sideFor(position: number, total: number): RevealFrom {
+  if (position === 0) return "left";
+  if (position === total - 1) return "right";
+  return "bottom";
+}
+
 function BannerCard({ banner, freeDeliveryAbove }: { banner: Banner; freeDeliveryAbove: number }) {
   const { t } = useI18n();
   return (
-    <div className={`flex h-full items-center gap-3 rounded-xl px-4 py-3 ${banner.style}`}>
-      <banner.Icon width={32} height={32} className="shrink-0" />
+    <div className={`flex h-full items-center gap-4 rounded-lg px-4 py-4 shadow-card lg:px-6 lg:py-6 ${banner.style}`}>
+      <banner.Icon width={40} height={40} className="shrink-0" />
       <div className="min-w-0">
-        <p className="font-bold leading-snug">{t(banner.title, { amount: freeDeliveryAbove })}</p>
-        <p className="text-sm">{t(banner.text)}</p>
+        <p className="font-bold leading-snug lg:text-lg">{t(banner.title, { amount: freeDeliveryAbove })}</p>
+        <p className="text-sm lg:text-base">{t(banner.text)}</p>
       </div>
     </div>
   );
@@ -64,7 +73,7 @@ export default function OfferBanners({ freeDeliveryAbove }: { freeDeliveryAbove:
   }, [paused, banners.length]);
 
   return (
-    <section aria-label={t("shop.offers")} className="mx-auto max-w-7xl px-4 pt-4">
+    <PageContainer as="section" size="full" flush className="pt-6" aria-label={t("shop.offers")}>
       {/* Phones: one at a time */}
       <div
         className="md:hidden"
@@ -73,7 +82,7 @@ export default function OfferBanners({ freeDeliveryAbove }: { freeDeliveryAbove:
         onFocus={() => setPaused(true)}
         onBlur={() => setPaused(false)}
       >
-        <div className="overflow-hidden rounded-xl">
+        <div className="-m-1 overflow-hidden rounded-lg p-1">
           <div className="banner-track" style={{ transform: `translateX(-${current * 100}%)` }}>
             {banners.map((banner, position) => (
               <div
@@ -96,7 +105,7 @@ export default function OfferBanners({ freeDeliveryAbove }: { freeDeliveryAbove:
               onClick={() => setIndex(position)}
               aria-label={t("shop.showOffer", { n: position + 1 })}
               aria-current={position === current ? "true" : undefined}
-              className="flex size-6 items-center justify-center"
+              className="flex size-11 items-center justify-center"
             >
               <span className={`block h-2 rounded-full ${position === current ? "w-5 bg-primary-dark" : "w-2 bg-line-strong"}`} />
             </button>
@@ -106,10 +115,13 @@ export default function OfferBanners({ freeDeliveryAbove }: { freeDeliveryAbove:
 
       {/* Tablets and computers: side by side */}
       <div className={`hidden gap-3 md:grid ${banners.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-        {banners.map((banner) => (
-          <BannerCard key={banner.title} banner={banner} freeDeliveryAbove={freeDeliveryAbove} />
+        {banners.map((banner, position) => (
+          // Side by side: the first slides in from the left, the last from the right, the middle rises
+          <Reveal key={banner.title} from={sideFor(position, banners.length)} delay={stagger(position)}>
+            <BannerCard banner={banner} freeDeliveryAbove={freeDeliveryAbove} />
+          </Reveal>
         ))}
       </div>
-    </section>
+    </PageContainer>
   );
 }

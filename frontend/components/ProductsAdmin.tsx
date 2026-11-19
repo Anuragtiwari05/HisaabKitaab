@@ -3,10 +3,10 @@
 // ProductsAdmin.tsx
 // Job of this file: the owner's Products page (/admin/products/). It holds the page state and
 // puts the parts together (the parts live in components/products/):
-//   - Checklist and the empty state for a shop that is not set up yet.
+//   - For a shop with no products: one box with "Set up step by step" (the guide at /admin/setup).
 //   - Add product, Quick add (many at once), then the picture step for a new product.
 //   - The list: search (Hinglish works), a category filter and status chips
-//     (All, In stock, Out of stock, Low stock). Every row is edited in place, including the stock.
+//     (All, In stock, Out of stock, Low stock). Every row is edited in place; stock is a [-] number [+] stepper.
 //   - Manage categories: add, rename, reorder, picture, delete (only when empty).
 // The customer shop and the AI price lookup read the same products, so every change shows up
 // there at once. Everything here works only on the logged in owner's own shop (the server
@@ -14,8 +14,8 @@
 
 import { Plus, Rows3, Search, Store } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, deleteCategory, deleteProduct, errorKey, getAdminCatalogue, getLoginStatus, moveProduct } from "@/lib/api";
+import { useCallback, useMemo, useState } from "react";
+import { ApiError, deleteCategory, deleteProduct, errorKey, getAdminCatalogue, moveProduct } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import { productMatches } from "@/lib/shop-search";
 import type { AdminCategory, AdminProduct, ShopCategory } from "@/lib/types";
@@ -24,12 +24,13 @@ import ConfirmDialog from "./ConfirmDialog";
 import PhotoDialog from "./PhotoDialog";
 import AddProductForm from "./products/AddProductForm";
 import CategoryPanel from "./products/CategoryPanel";
-import Checklist from "./products/Checklist";
 import PhotoOffer from "./products/PhotoOffer";
 import ProductRow from "./products/ProductRow";
 import QuickAdd from "./products/QuickAdd";
 import { field, type Flash, LOW_STOCK_LIMIT, plainButton, primaryButton } from "./products/shared";
-import { EmptyState, ErrorBox, ListSkeleton, PageHeader, Panel } from "./ui";
+import { EmptyState, ErrorBox, ListSkeleton, PageTitle, Card } from "./ui";
+import { PageContainer } from "./layout";
+import { Reveal } from "./motion";
 
 type StatusFilter = "all" | "in" | "out" | "low";
 type Mode = "none" | "add" | "quick";
@@ -60,17 +61,6 @@ export default function ProductsAdmin() {
   const [photoOffer, setPhotoOffer] = useState<AdminProduct | null>(null);
   // The product or category whose photo box is open
   const [photoTarget, setPhotoTarget] = useState<{ kind: "product"; item: AdminProduct } | { kind: "category"; item: AdminCategory } | null>(null);
-  // The link to the customer shop of this owner
-  const [shopSlug, setShopSlug] = useState("");
-
-  useEffect(() => {
-    getLoginStatus()
-      .then((login) => setShopSlug(login.shop?.slug ?? ""))
-      .catch(() => {
-        // Without it the link just opens the home page
-      });
-  }, []);
-
   /** Shows an error above the list. `conflictKey` says what a 409 means in this situation. */
   const fail = useCallback(
     (problem: unknown, conflictKey: Key = "products.categoryExists") => {
@@ -91,7 +81,6 @@ export default function ProductsAdmin() {
 
   const categories = useMemo(() => data ?? [], [data]);
   const allProducts = useMemo(() => categories.flatMap((category) => category.products), [categories]);
-  const hasPhoto = allProducts.some((product) => product.image_id !== null || Boolean(product.static_image_url));
   const searching = query.trim() !== "";
   const filtering = searching || status !== "all";
 
@@ -138,7 +127,8 @@ export default function ProductsAdmin() {
 
   const closeConfirm = useCallback(() => setConfirm(null), []);
   const totalProducts = allProducts.length;
-  const brandNew = data !== undefined && categories.length === 0 && totalProducts === 0;
+  // A shop with no products yet is offered the step by step guide
+  const empty = data !== undefined && totalProducts === 0;
 
   const chips: { value: StatusFilter; label: string }[] = [
     { value: "all", label: t("products.filterAll") },
@@ -148,16 +138,12 @@ export default function ProductsAdmin() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5">
-      <PageHeader
+    <PageContainer size="default">
+      <PageTitle
         title={t("products.title")}
-        subtitle={data ? `${t("products.subtitle")} · ${t("products.count", { count: totalProducts })}` : t("products.subtitle")}
+        subtitle={data ? t("products.count", { count: totalProducts }) : undefined}
         action={
           <div className="flex flex-wrap gap-2">
-            <Link href={shopSlug ? `/s/${encodeURIComponent(shopSlug)}/` : "/"} className={plainButton}>
-              <Store size={18} aria-hidden="true" />
-              {t("products.viewShop")}
-            </Link>
             <button type="button" onClick={() => (mode === "quick" ? setMode("none") : setMode("quick"))} aria-expanded={mode === "quick"} className={plainButton}>
               <Rows3 size={18} aria-hidden="true" />
               {t("products.quickAdd")}
@@ -180,8 +166,6 @@ export default function ProductsAdmin() {
           {flash.text}
         </div>
       )}
-
-      {data && <Checklist hasProducts={totalProducts > 0} hasPhoto={hasPhoto} onAdd={() => openAdd(null)} onQuickAdd={() => setMode("quick")} />}
 
       {photoOffer && (
         <PhotoOffer
@@ -217,26 +201,18 @@ export default function ProductsAdmin() {
       {loading && !data && <ListSkeleton />}
       {error !== undefined && <ErrorBox error={error} onRetry={reload} />}
 
-      {brandNew && (
-        <Panel className="mb-4">
+      {empty && (
+        <Card className="mb-4">
           <div className="px-4 py-8 text-center">
             <span aria-hidden="true" className="mx-auto flex size-20 items-center justify-center rounded-full bg-yellow-light text-ink">
               <Store size={40} />
             </span>
             <p className="mt-4 text-lg font-semibold">{t("products.newShopTitle")}</p>
-            <p className="mx-auto mt-1 max-w-md text-muted">{t("products.newShopText")}</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button type="button" onClick={() => openAdd(null)} className={primaryButton}>
-                <Plus size={18} aria-hidden="true" />
-                {t("products.addProduct")}
-              </button>
-              <button type="button" onClick={() => setMode("quick")} className={plainButton}>
-                <Rows3 size={18} aria-hidden="true" />
-                {t("products.quickAdd")}
-              </button>
-            </div>
+            <Link href="/admin/setup/" className={`${primaryButton} mt-4`}>
+              {t("setup.open")}
+            </Link>
           </div>
-        </Panel>
+        </Card>
       )}
 
       {data && categories.length > 0 && (
@@ -300,19 +276,24 @@ export default function ProductsAdmin() {
               </button>
             ))}
           </div>
-          <p className="mb-4 text-muted">{filtering ? t("products.orderFiltered") : t("products.order")}</p>
         </>
       )}
 
       {data && totalProducts > 0 && visible.every((category) => category.products.length === 0) && (
-        <Panel>
+        <Card>
           <EmptyState title={t("products.noMatchTitle")} text={searching ? t("products.noMatchText") : t("products.noFilterMatch")} />
-        </Panel>
+        </Card>
       )}
 
-      <div className="space-y-5">
-        {visible.map((category) => (
-          <section key={category.id} aria-labelledby={`category-${category.id}`} className="overflow-hidden rounded-md border border-line bg-surface">
+      <div className="space-y-6">
+        {visible.map((category, position) => (
+          <Reveal
+            as="section"
+            key={category.id}
+            from={position % 2 === 0 ? "left" : "right"}
+            aria-labelledby={`category-${category.id}`}
+            className="overflow-hidden rounded-lg border border-line bg-surface shadow-card"
+          >
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-3 py-2">
               <h2 id={`category-${category.id}`} className="text-lg font-semibold">
                 {category.name} <span className="text-base font-normal text-muted">({category.products.length})</span>
@@ -341,7 +322,7 @@ export default function ProductsAdmin() {
                 ))}
               </ul>
             )}
-          </section>
+          </Reveal>
         ))}
       </div>
 
@@ -372,6 +353,6 @@ export default function ProductsAdmin() {
           onCancel={closeConfirm}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

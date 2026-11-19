@@ -88,7 +88,7 @@ export default function CartPanel({
       </h2>
 
       {items.length === 0 ? (
-        <div className="flex-1 px-6 py-10 text-center">
+        <div className="flex-1 px-6 py-8 text-center">
           <EmptyArt Icon={BasketIcon} />
           <p className="mt-4 text-lg font-semibold">{t("shop.cartEmpty")}</p>
           <p className="mx-auto mt-1 max-w-xs text-muted">{t("shop.cartEmptyText")}</p>

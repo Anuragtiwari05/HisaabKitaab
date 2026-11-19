@@ -82,7 +82,7 @@ export default function ApprovalCard({
             type="button"
             disabled={undecided > 0 || busy}
             onClick={() => void submitDecisions(itemId)}
-            className="min-h-12 w-full rounded-md bg-brand px-5 font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:bg-line disabled:text-muted"
+            className="min-h-12 w-full rounded-md bg-brand px-6 font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:bg-line disabled:text-muted"
           >
             {t("approval.send", { count: approvedCount })}
           </button>

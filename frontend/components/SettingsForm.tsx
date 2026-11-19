@@ -13,7 +13,7 @@ import { useI18n, type Key } from "@/lib/i18n";
 import { ownerErrorField, ownerErrorKey } from "@/lib/owner-errors";
 import type { OwnerShop } from "@/lib/types";
 import Field from "./owner/Field";
-import { Panel } from "./ui";
+import { Card } from "./ui";
 
 /** The ten digits of a stored WhatsApp number (91 and ten digits). */
 function tenDigits(stored: string): string {
@@ -84,8 +84,8 @@ export default function SettingsForm({ shop, onSaved }: { shop: OwnerShop; onSav
   };
 
   return (
-    <Panel title={t("settings.shopPanel")}>
-      <form onSubmit={submit} noValidate className="max-w-xl">
+    <Card title={t("settings.shopPanel")}>
+      <form onSubmit={submit} noValidate>
         <div className="mb-4 rounded-md border border-line bg-canvas px-3 py-2">
           <p className="text-sm text-muted">{t("settings.shopId")}</p>
           <p className="break-all text-lg font-semibold">{shop.slug}</p>
@@ -143,6 +143,6 @@ export default function SettingsForm({ shop, onSaved }: { shop: OwnerShop; onSav
           </p>
         </div>
       </form>
-    </Panel>
+    </Card>
   );
 }

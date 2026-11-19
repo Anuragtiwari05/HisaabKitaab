@@ -64,7 +64,7 @@ _Customer names, phone numbers and addresses in these screenshots are hidden._
 
 | Side | Address | Who | What |
 | --- | --- | --- | --- |
-| **Home** | `/` | Everyone | Choose "Customer" (type a Shop ID, or open the shop used last) or "Shop owner" (log in, create a shop, or go to your dashboard). |
+| **Home** | `/` | Everyone | Sends you on by itself: a logged-in owner to the dashboard, a returning customer to the shop used last. A first-time visitor sees one card: "Login as customer" (type a Shop ID), with links "Login as shopkeeper" and "Sign up as shopkeeper". |
 | **Customer shop** | `/s/<shop id>/` | Anyone, no login | Browse items by category, search (Hinglish works), fill a cart (one cart per shop), check out and send the order to that shop on WhatsApp. |
 | **Owner panel** | `/admin` | The shop owner, Shop ID and password | The AI chat, Khata, Dashboard, Reminders, bills, Products (prices and stock), Orders, Share (link, QR code, poster) and Settings. |
 
@@ -83,7 +83,7 @@ The app never guesses money. If an amount is missing and cannot be found in the 
 - **Many shops in one app.** Sign up at `/owner/signup`, choose a Shop ID (checked live), and get 8 one-time recovery codes. Each shop has its own customers, khata, products, orders, pictures, settings and password. See "Many shops".
 - **Share your shop.** `/admin/share` gives the shop link with a copy button, a QR code made in the browser, a PNG download, a printable A4 poster and a ready WhatsApp message.
 - **Stock counts.** A product can have an optional stock quantity. It goes down once when an order is confirmed, comes back if the order is cancelled, and a product at 0 shows as out of stock. See "Stock".
-- **Quick add.** Add 10 to 20 products at once on the Products page, with a 3 step checklist for a new shop.
+- **Quick add.** Add 10 to 20 products at once on the Products page. A new shop gets a 3 step setup guide at `/admin/setup` (categories, products with photo and stock, share).
 - **Online shop for customers.** Items grouped by category with a sticky category menu (a sidebar on wide screens, a row of chips on phones) that highlights the category you are looking at, a search box that understands Hinglish ("chawal" finds rice, "daal" finds dal), a cart that survives a page refresh, and a checkout that ends in a ready WhatsApp message to the shop. See "Online shop" below.
 - **Products and prices page.** The shopkeeper edits names, units and prices in place, marks items out of stock with one tap, and adds, deletes, renames and reorders products and categories. The AI uses the same prices. See "Managing products and prices".
 - **Orders page.** Incoming orders with status filters, the items and address of each order, a WhatsApp link to the customer, and an "Add to khata as udhaar" button. A red badge in the menu shows how many orders are new.
@@ -107,7 +107,7 @@ The app never guesses money. If an amount is missing and cannot be found in the 
 
 ```mermaid
 flowchart LR
-    HOME["Home /<br/>Customer or Shop owner"]
+    HOME["Home /<br/>owner, last shop, or one card"]
 
     subgraph CUSTOMER["Customer side (no login)"]
         SHOPPAGE["/s/shop-id/<br/>one page for every Shop ID"] --> CART["Cart (one per shop,<br/>saved in the browser)"]
@@ -126,8 +126,10 @@ flowchart LR
         COOKIE --> ORDERPAGE["Orders"]
         COOKIE --> SHARE["Share: link, QR, poster<br/>Settings, password"]
     end
-    HOME -- "Shop owner" --> LOGIN
-    HOME -- "Shop owner" --> SIGNUP
+    HOME -- "Login as shopkeeper" --> LOGIN
+    HOME -- "Sign up as shopkeeper" --> SIGNUP
+    SIGNUP -- "after the recovery codes" --> SETUP["/admin/setup<br/>3 step guide"]
+    SETUP --> COOKIE
 
     subgraph DB["One PostgreSQL database, every table has shop_id"]
         SHOPS[("shops<br/>slug, name, WhatsApp, password hash,<br/>free delivery, overdue days")]
@@ -468,8 +470,8 @@ How the separation is kept:
 
 ### Customers and shops
 
-- `/` has a drop down: **Customer** (type a Shop ID, or tap one of the last 5 shops) or **Shop owner** (login, create a shop, or **Go to your dashboard** when already logged in). A browser that used a shop before opens it by itself.
-- `/s/<shop id>/` is the customer shop. An unknown Shop ID shows **Shop not found** with a Shop ID box and the recent shops. The header has **Change shop** and **Shop login** (with that shop's Shop ID already filled in). Every shop has its own cart in the browser.
+- `/` decides where to send you, in this order: (1) `GET /api/admin/status` says an owner is logged in, so it opens `/admin/dashboard` (the cookie is HTTP only, so the page asks the server); (2) this browser has a shop used last, so it opens `/s/<that shop>/`; (3) otherwise it shows one card, **Login as customer** (type a Shop ID, checked with `GET /api/shops/{id}`; an unknown one shows "Shop not found"), with the links **Login as shopkeeper** and **Sign up as shopkeeper**. `/?change=1` (the **Change shop** button) skips (1) and (2) and keeps the card on screen, so there is no redirect loop.
+- `/s/<shop id>/` is the customer shop. An unknown Shop ID shows **Shop not found** with a Shop ID box. The header has **Change shop** and **Shop login** (with that shop's Shop ID already filled in). Every shop has its own cart in the browser.
 
 ### Stock
 
@@ -515,7 +517,7 @@ The **Products** page (`/admin/products`) is where prices are set.
 
 - Change a name, unit or price in its row. It is saved when you leave the box or press Enter. A price must be a whole number of rupees, 1 or more.
 - The switch next to each item marks it **In stock** or **Out of stock**. Out of stock items stay on the shop page, greyed out, and cannot be ordered.
-- **Add product** form (category from a list or a new one, name, price, unit, optional stock, then a photo) and **Quick add** for 10 to 20 products at once. A search box, a category filter and the chips All / In stock / Out of stock / Low stock help in a long list. A new shop sees a 3 step checklist: add products, add photos, share the shop link.
+- **Add product** form (category from a list or a new one, name, price, unit, optional stock, then a photo) and **Quick add** for 10 to 20 products at once. A search box, a category filter and the chips All / In stock / Out of stock / Low stock help in a long list. Stock is a big **[-] number [+]** stepper (the number can also be typed; it saves 0.6 seconds after the last tap, never goes below 0, and "Don't track stock" means not counted). A shop with no products sees **Set up step by step**, which opens the guide at `/admin/setup`: 1) create categories, 2) add products (category, name, price, unit, photo, stock; the form empties after every save and the list of added products grows), 3) share (link, QR code, **Go to dashboard**). "Skip setup" is on every step. The guide uses the normal category, product and photo endpoints; the shop always comes from the login cookie.
 - Delete a product with the bin button (it asks first). Old orders keep their own copy of the name and price.
 - Add, rename, reorder and delete categories. A category can only be deleted when it has no products.
 - Tap the small picture at the start of a row (or of a category) to open the **photo box**: see "Product and category photos".
@@ -584,6 +586,14 @@ Contrast rules (WCAG AA is 4.5 to 1 for text), checked with a script: dark text 
 The **ADD** button is white with a green border and green text; once an item is added it becomes a solid green stepper. The mobile cart bar and the checkout buttons are solid green. The admin side bar is charcoal with a yellow active item. All charts use the money colours above.
 
 Text is Inter plus Noto Sans Devanagari for Hindi and Marathi (both loaded with `next/font`, so they are saved with the site and customers send no request to Google), at least 16px for body text. Icons are from `lucide-react`; `components/Icons.tsx` keeps the short names the code uses. There are no emojis in the interface. Corners are rounded, buttons have a soft press effect, and loading placeholders have the same shape as the cards they stand for.
+
+### Layout, depth and motion
+
+**One frame for every page** (`frontend/components/layout.tsx`): `PageContainer` is the one centred column (16px side gaps on phones, 24 on tablets, 32 on computers; widths `wide`, `default`, `narrow`, `form`), `SiteHeader` is the 64px yellow bar for pages without a side bar, `FormCard` is the single centred card for a form, `FormField` and `inputClass` give every text box the same 48px height. `Card` and `PageTitle` (in `components/ui.tsx`) are the white card and the page title, the same size and place on every page. Spacing uses only Tailwind's 4, 8, 12, 16, 24 and 32 pixel steps.
+
+**Depth and warmth:** new tokens in `globals.css` (`cream`, `hero-from/via/to`, `section`, `shadow-card`, `shadow-card-hover`, `shadow-header`). Cards have a soft shadow, `lift` raises a clickable card (the bigger shadow only fades in), `bg-hero` is the yellow-to-cream gradient for banners (dark or grey text only), and `bg-hero-soft` is the paler one for areas with red or green text (4.5 to 1 or more). Red and green stay the money colours (and errors).
+
+**Motion** (`components/motion.tsx`, no library): `<Reveal>` fades and slides an element in once when it scrolls into view (`from` left, right or bottom, `stagger()` for a row), `<CountUp>` counts a number up once (the dashboard totals). Only transform and opacity move, each animation takes 200 to 500 ms, dialogs, drawers and the cart slide or fade in. With `prefers-reduced-motion` everything is shown at once. Content is never stuck hidden: with JavaScript off nothing is hidden (the hiding rule needs the `js` class that `layout.tsx` adds), the page shows everything if it has not started after 3 seconds (`hk-failsafe`), and also if the browser's IntersectionObserver never answers. Printing shows everything.
 
 ## Product and category photos
 
@@ -836,7 +846,7 @@ The `Dockerfile` builds the Next.js static export (the `frontend/public/images` 
 | `PEXELS_API_KEY`, `SARVAM_API_KEY`, `WHATSAPP_*`, `LANGFUSE_*` | no | Only if you use them |
 
 3. Deploy. The first build takes a few minutes. When the health check passes, open the Render URL: the shop is at `/` and the shopkeeper login at `/admin`.
-4. Open the Render URL, choose **Shop owner** and **Create your shop** (or log in as `sharma-kirana` if you moved from the one shop version), and check Products, Orders and the Dashboard. Shop names, WhatsApp numbers and passwords are not environment variables any more: each owner sets them in the app.
+4. Open the Render URL, open **Sign up as shopkeeper** (or log in as `sharma-kirana` if you moved from the one shop version), and check Products, Orders and the Dashboard. Shop names, WhatsApp numbers and passwords are not environment variables any more: each owner sets them in the app.
 
 **What happens on the first start.** The app creates the tables it needs (it only adds, it never deletes) and opens its connections to Neon. On a database from the one shop version it stops and tells you to run `python -m app.migrate_multishop` first (run it on your own computer, once). The shop data lives in the database, not on the server.
 

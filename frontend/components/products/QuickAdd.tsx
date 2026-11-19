@@ -173,7 +173,7 @@ export default function QuickAdd({
   };
 
   return (
-    <section aria-labelledby="quick-add-title" className="mb-4 rounded-md border border-line bg-surface p-4">
+    <section aria-labelledby="quick-add-title" className="mb-4 rounded-lg border border-line bg-surface shadow-card p-4">
       <h2 id="quick-add-title" className="text-base font-semibold">
         {t("quickadd.title")}
       </h2>

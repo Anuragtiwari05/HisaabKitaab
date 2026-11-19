@@ -1,36 +1,30 @@
 "use client";
 
 // entry/EntryView.tsx
-// Job of this file: the home page "/". HisaabKitaab hosts many shops, so "/" is where a person
-// says who they are:
-//   Customer     types a Shop ID (or taps one of the last 5 shops) and opens that shop at /s/<id>/.
-//                If this browser already has a shop it used last, the page opens it by itself
-//                (the "Change shop" button in the shop comes back here with ?change=1 and stays).
-//   Shop owner   logs in, or creates a shop. An owner who is already logged in sees a big
-//                "Go to your dashboard" button, and "/" does not jump to a shop for them.
-// The choice between the two is a drop down.
+// Job of this file: the home page "/". It decides where a visitor goes, in this order:
+//   a. Logged-in shop owner  -> /admin/dashboard/. The login cookie is HTTP only, so the page asks the
+//                               server (GET /api/admin/status) instead of reading the cookie.
+//   b. A shop used last      -> /s/<that shop>/ (remembered in this browser, see lib/recent-shops.ts).
+//   c. First-time visitor    -> one centred card: "Login as customer" (type a Shop ID), and two plain
+//                               links for shopkeepers (log in, sign up).
+// "?change=1" (the "Change shop" button of the shop page) skips a and b, so nobody is stuck in a
+// redirect loop: the card simply stays.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getLoginStatus } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { getActiveShop, useRecentShops } from "@/lib/recent-shops";
+import { getActiveShop, getRecentShops } from "@/lib/recent-shops";
 import { shopPath } from "@/lib/shop-slug";
-import type { LoginStatus } from "@/lib/types";
 import LanguageSelect from "../LanguageSelect";
-import { StoreIcon } from "../Icons";
+import { FormCard, PageContainer, SiteHeader } from "../layout";
 import ShopFinder from "./ShopFinder";
-
-type Role = "customer" | "owner";
 
 export default function EntryView() {
   const { t, lang } = useI18n();
   const router = useRouter();
-  const recent = useRecentShops();
-  const [role, setRole] = useState<Role>("customer");
-  const [status, setStatus] = useState<LoginStatus | null>(null);
-  // "deciding" while we look for a saved shop and the owner login; "opening" while we jump to the saved shop
+  // "deciding" while we ask the server and look for a saved shop; "opening" while we jump away
   const [phase, setPhase] = useState<"deciding" | "opening" | "ready">("deciding");
   const [opening, setOpening] = useState("");
 
@@ -40,24 +34,32 @@ export default function EntryView() {
 
   useEffect(() => {
     let cancelled = false;
-    const wantsToChange = new URLSearchParams(window.location.search).has("change");
-    const active = getActiveShop();
 
-    getLoginStatus()
-      .catch(() => ({ logged_in: false, shop: null }) as LoginStatus)
-      .then((loginStatus) => {
-        if (cancelled) return;
-        setStatus(loginStatus);
-        if (loginStatus.logged_in) setRole("owner");
-        // A customer with a saved shop goes straight to it, unless they asked to change shop
-        if (active && !wantsToChange && !loginStatus.logged_in) {
-          setOpening(recent.find((shop) => shop.slug === active)?.name ?? active);
-          setPhase("opening");
-          router.replace(shopPath(active));
-          return;
-        }
-        setPhase("ready");
-      });
+    // The customer pressed "Change shop": show the card and do not ask or redirect anywhere
+    const wantsToChange = new URLSearchParams(window.location.search).has("change");
+    const loggedIn = wantsToChange
+      ? Promise.resolve(false)
+      : getLoginStatus()
+          .then((status) => status.logged_in)
+          // If the server cannot be reached, carry on as a visitor
+          .catch(() => false);
+
+    loggedIn.then((isOwner) => {
+      if (cancelled) return;
+      if (isOwner) {
+        setPhase("opening");
+        router.replace("/admin/dashboard/");
+        return;
+      }
+      const active = wantsToChange ? "" : getActiveShop();
+      if (active) {
+        setOpening(getRecentShops().find((shop) => shop.slug === active)?.name ?? active);
+        setPhase("opening");
+        router.replace(shopPath(active));
+        return;
+      }
+      setPhase("ready");
+    });
     return () => {
       cancelled = true;
     };
@@ -68,78 +70,38 @@ export default function EntryView() {
   if (phase !== "ready") {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-primary px-4 text-on-primary" role="status">
-        <p className="text-xl font-bold">{phase === "opening" ? t("entry.opening", { name: opening }) : t("common.loading")}</p>
+        <p className="text-xl font-bold">{phase === "opening" && opening ? t("entry.opening", { name: opening }) : t("common.loading")}</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-dvh">
-      <header className="bg-primary text-on-primary">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <p className="text-2xl font-extrabold">HisaabKitaab</p>
-          <LanguageSelect compact />
-        </div>
-      </header>
+    <div className="flex min-h-dvh flex-col bg-hero">
+      <SiteHeader>
+        <LanguageSelect compact />
+      </SiteHeader>
 
-      <main className="mx-auto max-w-xl px-4 py-8">
-        <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t("entry.tagline")}</h1>
+      <PageContainer as="main" size="form" className="flex flex-1 items-center justify-center">
+        <FormCard>
+          <section aria-labelledby="entry-title">
+          <h1 id="entry-title" className="mb-4 text-2xl font-bold leading-tight">
+            {t("entry.title")}
+          </h1>
+          <ShopFinder />
 
-        <div className="mt-6">
-          <label htmlFor="entry-role" className="mb-1 block font-semibold">
-            {t("entry.iAm")}
-          </label>
-          <select
-            id="entry-role"
-            value={role}
-            onChange={(event) => setRole(event.target.value as Role)}
-            className="min-h-12 w-full rounded-xl border border-line-strong bg-white px-3 text-lg font-semibold text-ink"
-          >
-            <option value="customer">{t("entry.customer")}</option>
-            <option value="owner">{t("entry.owner")}</option>
-          </select>
-        </div>
+          <div className="my-6 border-t border-line" role="separator" />
 
-        <div className="mt-6 rounded-2xl border border-line bg-surface p-5">
-          {role === "customer" ? (
-            <ShopFinder />
-          ) : status?.logged_in && status.shop ? (
-            <div>
-              <p className="text-lg font-semibold">{t("entry.loggedInAs", { name: status.shop.name })}</p>
-              <Link
-                href="/admin/dashboard/"
-                className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-action px-5 text-lg font-bold text-white hover:bg-action-dark"
-              >
-                {t("entry.goDashboard")}
-              </Link>
-              <Link
-                href={shopPath(status.shop.slug)}
-                className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line-strong bg-white px-5 font-semibold hover:border-action hover:bg-yellow-light"
-              >
-                <StoreIcon width={20} height={20} />
-                {t("entry.openMyShop")}
-              </Link>
-            </div>
-          ) : (
-            <div>
-              <p className="text-muted">{t("entry.ownerHelp")}</p>
-              <Link
-                href="/owner/login/"
-                className="mt-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-action px-5 text-lg font-bold text-white hover:bg-action-dark"
-              >
-                {t("entry.shopLogin")}
-              </Link>
-              <Link
-                href="/owner/signup/"
-                className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl border border-line-strong bg-white px-5 font-semibold hover:border-action hover:bg-yellow-light"
-              >
-                {t("entry.createShop")}
-              </Link>
-              <p className="mt-2 text-center text-sm text-muted">{t("entry.createHelp")}</p>
-            </div>
-          )}
-        </div>
-      </main>
+          <div className="flex flex-col items-center gap-1">
+            <Link href="/owner/login/" className="inline-flex min-h-11 items-center font-semibold text-action underline">
+              {t("entry.shopkeeperLogin")}
+            </Link>
+            <Link href="/owner/signup/" className="inline-flex min-h-11 items-center font-semibold text-action underline">
+              {t("entry.shopkeeperSignup")}
+            </Link>
+          </div>
+          </section>
+        </FormCard>
+      </PageContainer>
     </div>
   );
 }

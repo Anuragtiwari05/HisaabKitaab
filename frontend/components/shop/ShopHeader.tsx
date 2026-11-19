@@ -21,6 +21,7 @@ import { useI18n } from "@/lib/i18n";
 import { clearActiveShop } from "@/lib/recent-shops";
 import { ArrowLeftRight } from "lucide-react";
 import { CartIcon, ChartIcon, SearchIcon, StoreIcon } from "../Icons";
+import { PageContainer } from "../layout";
 import LanguageSelect from "../LanguageSelect";
 
 function SearchBox({ query, onQuery, id }: { query: string; onQuery: (text: string) => void; id: string }) {
@@ -38,7 +39,7 @@ function SearchBox({ query, onQuery, id }: { query: string; onQuery: (text: stri
         onChange={(event) => onQuery(event.target.value)}
         placeholder={t("shop.searchPlaceholder")}
         autoComplete="off"
-        className="min-h-12 w-full rounded-xl border border-line bg-white pl-11 pr-3 text-ink placeholder:text-muted"
+        className="min-h-12 w-full rounded-lg border border-line bg-white pl-11 pr-3 text-ink placeholder:text-muted"
       />
     </div>
   );
@@ -74,7 +75,7 @@ function ShopkeeperButton({ slug }: { slug: string }) {
     <Link
       href={loggedIn ? "/admin/dashboard/" : `/owner/login/?shop=${encodeURIComponent(slug)}`}
       aria-label={loggedIn ? t("shop.dashboardAria") : t("shop.shopLoginAria")}
-      className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light sm:w-auto sm:px-4"
+      className="hidden size-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light sm:inline-flex sm:w-auto sm:px-4"
     >
       <Icon width={20} height={20} />
       <span className="hidden text-sm font-semibold sm:inline">{label}</span>
@@ -121,11 +122,11 @@ export default function ShopHeader({
 }) {
   const { t } = useI18n();
   const name = shopName || t("shop.defaultName");
-  const nameClass = "truncate text-xl font-extrabold leading-tight sm:text-2xl";
+  const nameClass = "line-clamp-2 break-words text-xl font-extrabold leading-tight sm:truncate sm:text-2xl";
   return (
     <>
-      <header className="bg-primary text-on-primary">
-        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 sm:gap-3">
+      <header className="bg-header text-on-primary shadow-header">
+        <PageContainer size="full" flush className="flex min-h-16 items-center gap-2 py-2 sm:gap-3">
           <div className="min-w-0 flex-1 lg:flex-none lg:basis-72">
             {isHome ? <h1 className={nameClass}>{name}</h1> : <p className={nameClass}>{name}</p>}
             <p className="hidden truncate text-sm sm:block">{t("shop.tagline")}</p>
@@ -148,7 +149,7 @@ export default function ShopHeader({
             type="button"
             onClick={onCart}
             aria-label={t("shop.cartLabel", { count: itemCount })}
-            className="relative flex size-12 shrink-0 items-center justify-center rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light"
+            className={`relative flex size-12 shrink-0 items-center justify-center rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light ${isHome ? "xl:hidden" : ""}`}
           >
             <CartIcon width={24} height={24} />
             {itemCount > 0 && (
@@ -157,12 +158,12 @@ export default function ShopHeader({
               </span>
             )}
           </button>
-        </div>
+        </PageContainer>
       </header>
 
       {/* Phones and tablets: the search bar is its own row and sticks to the top */}
       {showSearch && (
-        <div className="sticky top-0 z-40 flex h-16 items-center bg-primary px-4 lg:hidden">
+        <div className="sticky top-0 z-40 flex h-16 items-center bg-primary px-4 sm:px-6 lg:hidden">
           <div className="w-full">
             <SearchBox query={query} onQuery={onQuery} id="shop-search-mobile" />
           </div>

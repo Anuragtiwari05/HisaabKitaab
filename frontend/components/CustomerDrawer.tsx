@@ -20,7 +20,7 @@ import { useAsync } from "@/lib/useAsync";
 import Chart, { type ChartPoint, type ChartSeries } from "./Chart";
 import ContactForm from "./ContactForm";
 import { CloseIcon } from "./Icons";
-import { Amount, Avatar, BalanceWord, EmptyState, ErrorBox, ListSkeleton, Panel, Stat } from "./ui";
+import { Amount, Avatar, BalanceWord, EmptyState, ErrorBox, ListSkeleton, Card, Stat } from "./ui";
 
 const MAX_CHART_DAYS = 30;
 
@@ -66,14 +66,13 @@ export default function CustomerDrawer({
   }));
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="anim-fade fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
         onClick={(event) => event.stopPropagation()}
-        style={{ animation: "hk-slide-in 0.18s ease-out" }}
-        className="h-full w-full overflow-y-auto bg-canvas md:max-w-2xl"
+        className="anim-drawer h-full w-full overflow-y-auto bg-canvas md:max-w-2xl"
       >
         {/* Header stays visible while scrolling */}
         <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
@@ -102,7 +101,7 @@ export default function CustomerDrawer({
           {error !== undefined && <ErrorBox error={error} onRetry={reload} />}
 
           {data && (
-            <Panel title={t("customer.overview")} action={<BillLink customer={summary} />}>
+            <Card reveal={false} title={t("customer.overview")} action={<BillLink customer={summary} />}>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label={t("customer.totalCredit")} value={formatRupees(data.totals.total_credit)} tone="red" />
                 <Stat label={t("customer.totalPaid")} value={formatRupees(data.totals.total_payment)} tone="green" />
@@ -123,10 +122,10 @@ export default function CustomerDrawer({
                   <dd className="font-medium text-ink">{formatDate(summary.first_credit, locale, "-")}</dd>
                 </div>
               </dl>
-            </Panel>
+            </Card>
           )}
 
-          <Panel title={t("customer.contact")}>
+          <Card reveal={false} title={t("customer.contact")}>
             <ContactForm
               customerId={summary.id}
               phone={summary.phone}
@@ -136,16 +135,16 @@ export default function CustomerDrawer({
                 onChanged();
               }}
             />
-          </Panel>
+          </Card>
 
           {data && (
-            <Panel>
+            <Card reveal={false}>
               <Chart kind="bars" title={t("customer.chartTitle")} series={series} points={points} height={220} showNet />
-            </Panel>
+            </Card>
           )}
 
           {data && (
-            <Panel title={t("customer.history")} flush>
+            <Card reveal={false} title={t("customer.history")} flush>
               {data.history.length === 0 ? (
                 <EmptyState title={t("customer.noHistory")} text="" />
               ) : (
@@ -191,7 +190,7 @@ export default function CustomerDrawer({
                   </table>
                 </div>
               )}
-            </Panel>
+            </Card>
           )}
         </div>
       </div>

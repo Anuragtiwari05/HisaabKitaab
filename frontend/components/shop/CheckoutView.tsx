@@ -23,6 +23,8 @@ import { localName } from "@/lib/names";
 import { cleanPhone } from "@/lib/phone";
 import type { CartChange, CheckoutDetails, PlacedOrder } from "@/lib/types";
 import { WhatsAppIcon } from "../Icons";
+import { inputClass, PageContainer } from "../layout";
+import { Card, PageTitle } from "../ui";
 import { cartCount, cartTotal, DeliveryProgress, type CartItem } from "./CartPanel";
 
 const SAVED_DETAILS_KEY = "hisaabkitaab-customer-v1";
@@ -161,7 +163,7 @@ export default function CheckoutView({
     }
   };
 
-  const input = "min-h-12 w-full rounded-lg border bg-surface px-3 hover:border-ink/40 aria-[invalid=true]:border-credit";
+  const input = `${inputClass} aria-[invalid=true]:border-credit`;
   const label = "mb-1 block font-medium";
   const errorText = (field: Field) =>
     errors[field] ? (
@@ -173,14 +175,14 @@ export default function CheckoutView({
   const count = cartCount(items);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5">
-      <button type="button" onClick={onBack} className="mb-3 inline-flex min-h-11 items-center font-medium text-action hover:underline">
+    <PageContainer size="full">
+      <button type="button" onClick={onBack} className="mb-2 inline-flex min-h-11 items-center font-medium text-action hover:underline">
         {t("shop.backToShop")}
       </button>
-      <h1 className="mb-4 text-[26px] font-bold leading-tight">{t("shop.checkoutTitle")}</h1>
+      <PageTitle title={t("shop.checkoutTitle")} />
 
       {changes.length > 0 && (
-        <div role="alert" className="mb-4 rounded-xl border border-warn/40 bg-warn-soft px-4 py-3 text-warn">
+        <div role="alert" className="mb-4 rounded-lg border border-warn/40 bg-warn-soft px-4 py-3 text-warn">
           <p className="font-semibold">{t("shop.changedTitle")}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             {changes.map((change) => (
@@ -192,14 +194,14 @@ export default function CheckoutView({
       )}
 
       {problem && (
-        <div role="alert" className="mb-4 rounded-xl border border-credit/40 bg-credit-soft px-4 py-3 text-credit">
+        <div role="alert" className="mb-4 rounded-lg border border-credit/40 bg-credit-soft px-4 py-3 text-credit">
           {problem}
         </div>
       )}
 
-      <form onSubmit={submit} noValidate className="grid items-start gap-5 lg:grid-cols-[1fr_380px]">
-        <section aria-labelledby="details-heading" className="space-y-4 rounded-xl border border-line bg-surface p-4">
-          <h2 id="details-heading" className="text-xl font-bold">
+      <form onSubmit={submit} noValidate className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]">
+        <Card bodyClassName="grid gap-4 md:grid-cols-2" from="left">
+          <h2 id="details-heading" className="text-xl font-bold md:col-span-2">
             {t("shop.yourDetails")}
           </h2>
 
@@ -240,7 +242,7 @@ export default function CheckoutView({
             {errorText("phone")}
           </div>
 
-          <div>
+          <div className="md:col-span-2">
             <label htmlFor="checkout-address" className={label}>
               {t("shop.address")}
             </label>
@@ -254,7 +256,7 @@ export default function CheckoutView({
               onChange={(event) => set("address", event.target.value)}
               aria-invalid={Boolean(errors.address)}
               aria-describedby={errors.address ? "checkout-address-error" : undefined}
-              className={`${input} py-2 ${errors.address ? "border-credit" : "border-line-strong"}`}
+              className={`${input} py-3 ${errors.address ? "border-credit" : "border-line-strong"}`}
             />
             {errorText("address")}
           </div>
@@ -284,12 +286,12 @@ export default function CheckoutView({
               maxLength={300}
               placeholder={t("shop.notePlaceholder")}
               onChange={(event) => set("note", event.target.value)}
-              className={`${input} border-line-strong py-2`}
+              className={`${input} border-line-strong py-3`}
             />
           </div>
-        </section>
+        </Card>
 
-        <section aria-labelledby="summary-heading" className="rounded-xl border border-line bg-surface lg:sticky lg:top-4">
+        <Card className="lg:sticky lg:top-4" flush from="right" delay={50}>
           <h2 id="summary-heading" className="px-4 pt-4 text-xl font-bold">
             {t("shop.orderSummary")}
           </h2>
@@ -298,7 +300,7 @@ export default function CheckoutView({
           ) : (
             <ul className="mt-3 divide-y divide-line border-y border-line">
               {items.map(({ product, qty }) => (
-                <li key={product.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+                <li key={product.id} className="flex items-start justify-between gap-3 px-4 py-3">
                   <span className="min-w-0">
                     <span className="block font-medium leading-snug">{localName(product, lang)}</span>
                     <span className="text-sm text-muted">
@@ -326,8 +328,8 @@ export default function CheckoutView({
             </button>
             <p className="text-sm text-muted">{t("shop.checkoutNote")}</p>
           </div>
-        </section>
+        </Card>
       </form>
-    </div>
+    </PageContainer>
   );
 }

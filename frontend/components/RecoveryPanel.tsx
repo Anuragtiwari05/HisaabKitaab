@@ -11,7 +11,7 @@ import { useI18n, type Key } from "@/lib/i18n";
 import { ownerErrorKey } from "@/lib/owner-errors";
 import Field from "./owner/Field";
 import RecoveryCodes from "./owner/RecoveryCodes";
-import { Panel } from "./ui";
+import { Card } from "./ui";
 
 export default function RecoveryPanel({
   shop,
@@ -48,8 +48,8 @@ export default function RecoveryPanel({
   };
 
   return (
-    <Panel title={t("settings.codesPanel")}>
-      <div className="max-w-xl">
+    <Card title={t("settings.codesPanel")}>
+      <div>
         <p className="text-muted">{t("settings.codesHelp")}</p>
         <p className={`mt-2 font-semibold ${codesLeft === 0 ? "text-credit" : ""}`}>
           {codesLeft === 0 ? t("settings.codesNone") : t("settings.codesLeft", { count: codesLeft })}
@@ -92,7 +92,7 @@ export default function RecoveryPanel({
               <button
                 type="submit"
                 disabled={busy || !password}
-                className="min-h-12 rounded-md bg-brand px-5 font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-12 rounded-md bg-brand px-6 font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {t("settings.makeCodesConfirm")}
               </button>
@@ -103,7 +103,7 @@ export default function RecoveryPanel({
                   setPassword("");
                   setError(null);
                 }}
-                className="min-h-12 rounded-md border border-line-strong bg-surface px-5 font-semibold hover:bg-subtle"
+                className="min-h-12 rounded-md border border-line-strong bg-surface px-6 font-semibold hover:bg-subtle"
               >
                 {t("settings.cancel")}
               </button>
@@ -111,6 +111,6 @@ export default function RecoveryPanel({
           </form>
         )}
       </div>
-    </Panel>
+    </Card>
   );
 }

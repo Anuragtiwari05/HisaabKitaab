@@ -36,7 +36,6 @@ export const en = {
 
   // ----- Shop ID check -----
   "owner.id.hint": "Letters a to z, digits 0 to 9 and hyphens, 3 to 30 characters. This is your shop's address.",
-  "owner.id.link": "Your shop link: {link}",
   "owner.id.checking": "Checking...",
   "owner.id.available": "{id} is available",
   "owner.id.taken": "This Shop ID is already taken. Please choose another.",
@@ -47,7 +46,6 @@ export const en = {
 
   // ----- Login -----
   "owner.login.title": "Shop owner login",
-  "owner.login.subtitle": "Enter your Shop ID and password to open your shop panel.",
   "owner.login.submit": "Log in",
   "owner.login.submitting": "Logging in...",
   "owner.login.forgot": "Forgot password?",
@@ -55,13 +53,10 @@ export const en = {
 
   // ----- Sign up -----
   "owner.signup.title": "Create your shop",
-  "owner.signup.subtitle": "Open your own online shop and udhaar khata in a few minutes. It is free.",
   "owner.signup.shopName": "Shop name",
   "owner.signup.ownerName": "Your name",
   "owner.signup.whatsapp": "WhatsApp number for orders",
   "owner.signup.whatsappHint": "10 digits. Customer orders arrive on this number.",
-  "owner.signup.address": "Shop address (optional)",
-  "owner.signup.phone": "Shop phone (optional)",
   "owner.signup.passwordHint": "At least 8 characters.",
   "owner.signup.submit": "Create my shop",
   "owner.signup.submitting": "Creating your shop...",
@@ -180,7 +175,6 @@ export const hi: Record<keyof typeof en, string> = {
   "owner.err.busy": "बहुत ज़्यादा कोशिशें हो गईं। कुछ मिनट रुककर फिर कोशिश करें।",
 
   "owner.id.hint": "अक्षर a से z, अंक 0 से 9 और हाइफ़न, 3 से 30 अक्षर। यही आपकी दुकान का पता है।",
-  "owner.id.link": "आपकी दुकान का लिंक: {link}",
   "owner.id.checking": "जाँच हो रही है...",
   "owner.id.available": "{id} उपलब्ध है",
   "owner.id.taken": "यह दुकान आईडी पहले से ली जा चुकी है। कोई और चुनें।",
@@ -190,20 +184,16 @@ export const hi: Record<keyof typeof en, string> = {
   "owner.id.reserved": "यह शब्द ऐप के लिए रखा है। कोई और चुनें।",
 
   "owner.login.title": "दुकान मालिक लॉग इन",
-  "owner.login.subtitle": "अपना दुकान पैनल खोलने के लिए दुकान आईडी और पासवर्ड डालें।",
   "owner.login.submit": "लॉग इन करें",
   "owner.login.submitting": "लॉग इन हो रहा है...",
   "owner.login.forgot": "पासवर्ड भूल गए?",
   "owner.login.create": "नई दुकान बनाएँ",
 
   "owner.signup.title": "अपनी दुकान बनाएँ",
-  "owner.signup.subtitle": "कुछ ही मिनटों में अपनी ऑनलाइन दुकान और उधार खाता शुरू करें। यह मुफ़्त है।",
   "owner.signup.shopName": "दुकान का नाम",
   "owner.signup.ownerName": "आपका नाम",
   "owner.signup.whatsapp": "ऑर्डर के लिए व्हाट्सऐप नंबर",
   "owner.signup.whatsappHint": "10 अंक। ग्राहकों के ऑर्डर इसी नंबर पर आएँगे।",
-  "owner.signup.address": "दुकान का पता (वैकल्पिक)",
-  "owner.signup.phone": "दुकान का फ़ोन (वैकल्पिक)",
   "owner.signup.passwordHint": "कम से कम 8 अक्षर।",
   "owner.signup.submit": "मेरी दुकान बनाएँ",
   "owner.signup.submitting": "दुकान बन रही है...",
@@ -318,7 +308,6 @@ export const mr: Record<keyof typeof en, string> = {
   "owner.err.busy": "खूप जास्त प्रयत्न झाले. काही मिनिटे थांबून पुन्हा प्रयत्न करा.",
 
   "owner.id.hint": "अक्षरे a ते z, अंक 0 ते 9 आणि हायफन, 3 ते 30 अक्षरे. हाच तुमच्या दुकानाचा पत्ता आहे.",
-  "owner.id.link": "तुमच्या दुकानाची लिंक: {link}",
   "owner.id.checking": "तपासत आहे...",
   "owner.id.available": "{id} उपलब्ध आहे",
   "owner.id.taken": "हा दुकान आयडी आधीच घेतला आहे. दुसरा निवडा.",
@@ -328,20 +317,16 @@ export const mr: Record<keyof typeof en, string> = {
   "owner.id.reserved": "हा शब्द ॲपसाठी राखून ठेवला आहे. दुसरा निवडा.",
 
   "owner.login.title": "दुकान मालक लॉग इन",
-  "owner.login.subtitle": "तुमचा दुकान पॅनेल उघडण्यासाठी दुकान आयडी आणि पासवर्ड टाका.",
   "owner.login.submit": "लॉग इन करा",
   "owner.login.submitting": "लॉग इन होत आहे...",
   "owner.login.forgot": "पासवर्ड विसरलात?",
   "owner.login.create": "नवीन दुकान तयार करा",
 
   "owner.signup.title": "तुमचे दुकान तयार करा",
-  "owner.signup.subtitle": "काही मिनिटांत तुमचे ऑनलाइन दुकान आणि उधार खाते सुरू करा. हे मोफत आहे.",
   "owner.signup.shopName": "दुकानाचे नाव",
   "owner.signup.ownerName": "तुमचे नाव",
   "owner.signup.whatsapp": "ऑर्डरसाठी व्हॉट्सॲप नंबर",
   "owner.signup.whatsappHint": "10 अंक. ग्राहकांचे ऑर्डर याच नंबरवर येतील.",
-  "owner.signup.address": "दुकानाचा पत्ता (ऐच्छिक)",
-  "owner.signup.phone": "दुकानाचा फोन (ऐच्छिक)",
   "owner.signup.passwordHint": "किमान 8 अक्षरे.",
   "owner.signup.submit": "माझे दुकान तयार करा",
   "owner.signup.submitting": "दुकान तयार होत आहे...",

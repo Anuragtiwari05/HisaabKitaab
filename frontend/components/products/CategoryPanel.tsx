@@ -68,7 +68,7 @@ export default function CategoryPanel({
   };
 
   return (
-    <section className="mb-4 rounded-md border border-line bg-surface" aria-label={t("products.manageCategories")}>
+    <section className="mb-4 rounded-lg border border-line bg-surface shadow-card" aria-label={t("products.manageCategories")}>
       <button
         type="button"
         onClick={onToggle}

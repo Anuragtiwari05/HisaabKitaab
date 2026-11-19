@@ -2,14 +2,16 @@
 
 // ui.tsx
 // Job of this file: small building blocks used on many pages, so the same
-// look is not copied around: panels, page header, loading skeletons, empty
+// look is not copied around: cards, page title, loading skeletons, empty
 // states, error box, status tags, money text and a segmented control.
+// (The page frame itself, PageContainer and friends, is in layout.tsx.)
 
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { errorKey } from "@/lib/api";
 import { formatRupees } from "@/lib/format";
 import { useI18n, type Key } from "@/lib/i18n";
+import { Reveal, type RevealFrom } from "./motion";
 import type { ReminderStatus } from "@/lib/types";
 
 /** A gray pulsing block shown while data is loading. */
@@ -29,13 +31,22 @@ export function ListSkeleton({ rows = 5 }: { rows?: number }) {
   );
 }
 
-/** A white box with a thin border and an optional title bar. The basic block of every page. */
-export function Panel({
+/**
+ * The white card every page is made of: a thin border, a soft shadow and an optional title bar.
+ * It fades in once when it scrolls into view (turn that off with reveal={false} inside dialogs
+ * and drawers). `lift` makes it rise a little under the pointer, for cards you can click.
+ */
+export function Card({
   title,
   action,
   children,
   className = "",
   flush = false,
+  reveal = true,
+  lift = false,
+  from = "bottom",
+  delay = 0,
+  bodyClassName = "",
 }: {
   title?: string;
   action?: ReactNode;
@@ -43,29 +54,43 @@ export function Panel({
   className?: string;
   /** True removes the inner padding, for tables that touch the edges. */
   flush?: boolean;
+  reveal?: boolean;
+  lift?: boolean;
+  from?: RevealFrom;
+  /** Milliseconds to wait after coming into view (see stagger in motion.tsx). */
+  delay?: number;
+  /** Extra classes for the inner box that holds the children (for example "space-y-4"). */
+  bodyClassName?: string;
 }) {
-  return (
-    <section className={`rounded-md border border-line bg-surface ${className}`}>
+  const classes = `${flush ? "overflow-hidden" : ""} rounded-lg border border-line bg-surface shadow-card ${lift ? "lift" : ""} ${className}`;
+  const inner = (
+    <>
       {(title || action) && (
         <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2">
           {title && <h2 className="text-base font-semibold">{title}</h2>}
           {action}
         </header>
       )}
-      <div className={flush ? "" : "p-4"}>{children}</div>
-    </section>
+      <div className={`${flush ? "" : "p-4"} ${bodyClassName}`}>{children}</div>
+    </>
+  );
+  if (!reveal) return <section className={classes}>{inner}</section>;
+  return (
+    <Reveal as="section" from={from} delay={delay} className={classes}>
+      {inner}
+    </Reveal>
   );
 }
 
-/** The title at the top of a page, with one line of help under it. */
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+/** The title at the top of every page: same size, same place (top left), same space below. */
+export function PageTitle({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-[22px] font-semibold leading-tight">{title}</h1>
-        {subtitle && <p className="text-muted">{subtitle}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold leading-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-muted">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 }
@@ -83,7 +108,7 @@ export function EmptyState({
   actionLabel?: string;
 }) {
   return (
-    <div className="px-6 py-10 text-center">
+    <div className="px-6 py-8 text-center">
       <p className="font-semibold">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-muted">{text}</p>
       {actionHref && actionLabel && (

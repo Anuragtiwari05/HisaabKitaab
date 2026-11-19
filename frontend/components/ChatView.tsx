@@ -32,7 +32,8 @@ import ApprovalCard from "./ApprovalCard";
 import { MicIcon, SendIcon, StopIcon, VolumeIcon } from "./Icons";
 import SendResults from "./SendResults";
 import SimpleMarkdown from "./SimpleMarkdown";
-import { ErrorBox, Panel, Stat } from "./ui";
+import { inputClass } from "./layout";
+import { ErrorBox, Card, Stat } from "./ui";
 
 // Messages the shopkeeper can tap to try the app (translated)
 const EXAMPLE_KEYS: Key[] = ["chat.example1", "chat.example2", "chat.example3", "chat.example4"];
@@ -60,7 +61,7 @@ function TypingIndicator({ phase }: { phase: Phase }) {
   const words = phase === "listening" ? t("voice.listening") : phase === "understanding" ? t("voice.understanding") : null;
   return (
     <div className="flex" role="status" aria-label={words ?? t("chat.typing")}>
-      <div className="flex items-center gap-3 rounded-md border border-line bg-surface px-4 py-3">
+      <div className="flex items-center gap-3 rounded-lg border border-line bg-surface shadow-card px-4 py-3">
         <span className="flex gap-1.5">
           {[0, 1, 2].map((dot) => (
             <span
@@ -97,7 +98,7 @@ function Message({ item, busy }: { item: ChatItem; busy: boolean }) {
         {item.at ? ` · ${formatTime(item.at, locale)}` : ""}
       </p>
       <div
-        className={`max-w-[92%] rounded-md px-4 py-2.5 md:max-w-[80%] ${
+        className={`max-w-[92%] rounded-md px-4 py-3 md:max-w-[80%] ${
           isUser ? "bg-brand text-white" : "border border-line bg-surface text-ink"
         }`}
       >
@@ -123,7 +124,7 @@ function QuickEntries() {
   return (
     <div>
       <p className="mb-3 text-muted">{t("chat.quickHint")}</p>
-      <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
+      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-card">
         {EXAMPLE_KEYS.map((key) => (
           <li key={key}>
             <button
@@ -147,12 +148,12 @@ const loadToday = () => getDailyStats(7).then((series) => series[series.length -
 function TodaySnapshot({ today }: { today?: DailyPoint }) {
   const { t } = useI18n();
   return (
-    <Panel title={t("chat.todayTitle")}>
+    <Card title={t("chat.todayTitle")}>
       <div className="grid grid-cols-2 gap-4">
         <Stat label={t("chat.todayGiven")} value={today ? formatRupees(today.credit) : "-"} tone="red" />
         <Stat label={t("chat.todayReceived")} value={today ? formatRupees(today.payment) : "-"} tone="green" />
       </div>
-    </Panel>
+    </Card>
   );
 }
 
@@ -224,8 +225,8 @@ export default function ChatView() {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-4">
-          <h1 className="text-lg font-semibold">{t("chat.title")}</h1>
+        <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-4 sm:px-6 lg:px-8">
+          <h1 className="text-2xl font-bold">{t("chat.title")}</h1>
           <div className="flex items-center gap-2">
             {speechAvailable && (
               <button
@@ -312,7 +313,7 @@ export default function ChatView() {
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={onKeyDown}
                 placeholder={t("chat.placeholder")}
-                className="max-h-36 min-h-12 flex-1 resize-none rounded-md border border-line-strong bg-surface px-3 py-3 text-base hover:border-ink/40"
+                className={`${inputClass} max-h-36 flex-1 resize-none py-3 text-base`}
               />
             </>
           )}
@@ -346,9 +347,9 @@ export default function ChatView() {
       {/* Side panel, wide screens only */}
       <aside className="hidden w-80 shrink-0 space-y-4 overflow-y-auto border-l border-line bg-canvas p-4 lg:block">
         <TodaySnapshot today={today.data} />
-        <Panel title={t("chat.quickTitle")}>
+        <Card title={t("chat.quickTitle")}>
           <QuickEntries />
-        </Panel>
+        </Card>
       </aside>
     </div>
   );

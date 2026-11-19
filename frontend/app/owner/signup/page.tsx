@@ -5,7 +5,8 @@
 //   Step 1  the form. The Shop ID box checks LIVE (after a short pause in typing) whether the
 //           Shop ID is free, and says why when it is not.
 //   Step 2  the 8 one-time recovery codes. They are shown only once, so the owner must tick
-//           "I have saved these codes" before the Continue button works.
+//           "I have saved these codes" before the Continue button works. Then the owner goes to the
+//           setup guide (/admin/setup/): categories, products, share.
 // The server creates the shop, logs the owner in (login cookie) and sends the codes.
 
 import Link from "next/link";
@@ -36,7 +37,7 @@ function tenDigits(text: string): string {
 export default function OwnerSignupPage() {
   const router = useRouter();
   const { t } = useI18n();
-  const [form, setForm] = useState({ shopId: "", shopName: "", ownerName: "", whatsapp: "", address: "", phone: "", password: "" });
+  const [form, setForm] = useState({ shopId: "", shopName: "", ownerName: "", whatsapp: "", password: "" });
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
   // The error of one box (by the server's field name) and a general error
@@ -123,8 +124,6 @@ export default function OwnerSignupPage() {
         owner_name: form.ownerName,
         whatsapp_number: tenDigits(form.whatsapp),
         password: form.password,
-        address: form.address,
-        phone: form.phone,
       });
       setCreated({ codes: reply.recovery_codes, shopName: reply.shop.name, shopId: reply.shop.slug });
     } catch (error) {
@@ -142,18 +141,18 @@ export default function OwnerSignupPage() {
   if (created) {
     return (
       <OwnerFrame wide>
-        <h1 className="mt-4 text-[22px] font-semibold leading-tight">{t("recovery.title")}</h1>
+        <h1 className="mt-4 text-2xl font-bold leading-tight">{t("recovery.title")}</h1>
         <div className="mt-3">
           <RecoveryCodes codes={created.codes} shopName={created.shopName} shopId={created.shopId} />
         </div>
-        <label className="mt-5 flex min-h-11 cursor-pointer items-start gap-3 font-medium">
+        <label className="mt-6 flex min-h-11 cursor-pointer items-start gap-3 font-medium">
           <input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} className="mt-1 size-5 shrink-0 accent-action" />
           <span>{t("recovery.saved")}</span>
         </label>
         <button
           type="button"
           disabled={!saved}
-          onClick={() => router.replace("/admin/products/")}
+          onClick={() => router.replace("/admin/setup/")}
           className="mt-3 min-h-12 w-full rounded-md bg-brand px-4 font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t("recovery.continue")}
@@ -163,12 +162,10 @@ export default function OwnerSignupPage() {
   }
 
   // ----- Step 1: the form -----
-  const idLink = form.shopId.trim() ? `/s/${form.shopId.trim().toLowerCase()}/` : "";
   return (
     <OwnerFrame wide>
       <form onSubmit={submit} noValidate>
-        <h1 className="mt-4 text-[22px] font-semibold leading-tight">{t("owner.signup.title")}</h1>
-        <p className="mb-5 mt-1 text-muted">{t("owner.signup.subtitle")}</p>
+        <h1 className="mb-6 mt-4 text-2xl font-bold leading-tight">{t("owner.signup.title")}</h1>
 
         <Field
           label={t("owner.shopId")}
@@ -183,17 +180,7 @@ export default function OwnerSignupPage() {
           required
           status={idStatus}
           error={errorFor("shop_id")}
-          help={
-            <>
-              {t("owner.id.hint")}
-              {idLink && (
-                <>
-                  <br />
-                  {t("owner.id.link", { link: idLink })}
-                </>
-              )}
-            </>
-          }
+          help={t("owner.id.hint")}
         />
         <Field label={t("owner.signup.shopName")} value={form.shopName} onChange={set("shopName")} autoComplete="organization" maxLength={60} required error={errorFor("name")} />
         <Field label={t("owner.signup.ownerName")} value={form.ownerName} onChange={set("ownerName")} autoComplete="name" maxLength={60} required error={errorFor("owner_name")} />
@@ -209,8 +196,6 @@ export default function OwnerSignupPage() {
           help={t("owner.signup.whatsappHint")}
           error={errorFor("whatsapp_number")}
         />
-        <Field label={t("owner.signup.address")} value={form.address} onChange={set("address")} autoComplete="street-address" maxLength={200} error={errorFor("address")} />
-        <Field label={t("owner.signup.phone")} type="tel" value={form.phone} onChange={set("phone")} maxLength={30} error={errorFor("phone")} />
         <Field
           label={t("owner.password")}
           secret

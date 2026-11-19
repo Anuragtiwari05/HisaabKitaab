@@ -9,6 +9,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import type { ReactNode } from "react";
+import MotionReady from "@/components/MotionReady";
 import "./globals.css";
 
 // "variable" makes the font available as the CSS variable --font-inter (see globals.css)
@@ -27,10 +28,25 @@ export const viewport: Viewport = {
   themeColor: "#F8CB46",
 };
 
+// Runs before the page is drawn. It adds the class "js" to <html>, which lets globals.css hide the
+// elements that will fade in on scroll (see components/motion.tsx). If the page has not started
+// within 3 seconds (a slow phone, a failed script) it adds "hk-failsafe", which shows everything.
+// With JavaScript off the class is never added, so nothing is ever hidden.
+const MOTION_SCRIPT =
+  "(function(){var d=document.documentElement;d.classList.add('js');" +
+  "setTimeout(function(){if(!d.classList.contains('hk-ready'))d.classList.add('hk-failsafe')},3000)})()";
+
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${devanagari.variable}`}>
-      <body>{children}</body>
+    // suppressHydrationWarning: the script above changes the class of <html> before React starts
+    <html lang="en" className={`${inter.variable} ${devanagari.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: MOTION_SCRIPT }} />
+      </head>
+      <body>
+        <MotionReady />
+        {children}
+      </body>
     </html>
   );
 }

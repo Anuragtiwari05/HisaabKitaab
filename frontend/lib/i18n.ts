@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 import * as entry from "./i18n-entry";
 import * as owner from "./i18n-owner";
 import * as products from "./i18n-products";
+import * as setup from "./i18n-setup";
 
 export type Lang = "en" | "hi" | "mr";
 
@@ -253,7 +254,6 @@ const en = {
   "dashboard.newOrders": "New orders",
   "dashboard.openOrders": "Open orders",
   "products.title": "Products",
-  "products.subtitle": "Set prices, stock and categories. Changes show in the shop and in the AI price lookup at once.",
   "products.searchLabel": "Search products",
   "products.searchPlaceholder": "Search, for example chawal",
   "products.addCategory": "Add category",
@@ -292,8 +292,6 @@ const en = {
   "products.nameRequired": "Please enter a name.",
   "products.priceInvalid": "Enter a price of 1 rupee or more.",
   "products.unitRequired": "Please enter a unit, for example 1 kg.",
-  "products.order": "The first product in a category is the one the AI uses when a note only says the name, such as dal. Use the arrows to change the order.",
-  "products.viewShop": "Open the customer shop",
   "orders.title": "Orders",
   "orders.subtitle": "Orders sent by customers from the shop.",
   "orders.filterLabel": "Filter by status",
@@ -498,6 +496,7 @@ const en = {
   ...entry.en,
   ...owner.en,
   ...products.en,
+  ...setup.en,
 } as const;
 
 export type Key = keyof typeof en;
@@ -732,7 +731,6 @@ const hi: Dictionary = {
   "dashboard.newOrders": "नए ऑर्डर",
   "dashboard.openOrders": "ऑर्डर देखें",
   "products.title": "सामान और दाम",
-  "products.subtitle": "दाम, स्टॉक और श्रेणियाँ तय करें। बदलाव तुरंत दुकान और AI के दामों में दिखते हैं।",
   "products.searchLabel": "सामान खोजें",
   "products.searchPlaceholder": "खोजें, जैसे चावल",
   "products.addCategory": "श्रेणी जोड़ें",
@@ -771,8 +769,6 @@ const hi: Dictionary = {
   "products.nameRequired": "कृपया नाम लिखें।",
   "products.priceInvalid": "1 रुपये या उससे ज़्यादा का दाम लिखें।",
   "products.unitRequired": "कृपया इकाई लिखें, जैसे 1 kg।",
-  "products.order": "जब नोट में सिर्फ नाम हो (जैसे दाल), तो AI श्रेणी का पहला सामान लेता है। क्रम बदलने के लिए तीर दबाएँ।",
-  "products.viewShop": "ग्राहकों की दुकान खोलें",
   "orders.title": "ऑर्डर",
   "orders.subtitle": "दुकान से ग्राहकों के भेजे ऑर्डर।",
   "orders.filterLabel": "स्थिति से छाँटें",
@@ -976,6 +972,7 @@ const hi: Dictionary = {
   ...entry.hi,
   ...owner.hi,
   ...products.hi,
+  ...setup.hi,
 };
 
 const mr: Dictionary = {
@@ -1207,7 +1204,6 @@ const mr: Dictionary = {
   "dashboard.newOrders": "नवीन ऑर्डर",
   "dashboard.openOrders": "ऑर्डर पहा",
   "products.title": "सामान आणि दर",
-  "products.subtitle": "दर, स्टॉक आणि श्रेणी ठरवा. बदल लगेच दुकानात आणि AI च्या दरांत दिसतात.",
   "products.searchLabel": "सामान शोधा",
   "products.searchPlaceholder": "शोधा, उदा. चावल",
   "products.addCategory": "श्रेणी जोडा",
@@ -1246,8 +1242,6 @@ const mr: Dictionary = {
   "products.nameRequired": "कृपया नाव लिहा.",
   "products.priceInvalid": "1 रुपये किंवा जास्त दर लिहा.",
   "products.unitRequired": "कृपया एकक लिहा, उदा. 1 kg.",
-  "products.order": "नोटमध्ये फक्त नाव असेल (उदा. डाळ), तेव्हा AI श्रेणीतील पहिले सामान घेतो. क्रम बदलण्यासाठी बाण दाबा.",
-  "products.viewShop": "ग्राहकांचे दुकान उघडा",
   "orders.title": "ऑर्डर",
   "orders.subtitle": "दुकानातून ग्राहकांनी पाठवलेले ऑर्डर.",
   "orders.filterLabel": "स्थितीनुसार निवडा",
@@ -1451,6 +1445,7 @@ const mr: Dictionary = {
   ...entry.mr,
   ...owner.mr,
   ...products.mr,
+  ...setup.mr,
 };
 
 const DICTIONARIES: Record<Lang, Dictionary> = { en, hi, mr };

@@ -10,7 +10,8 @@
 
 import Link from "next/link";
 import LanguageSelect from "@/components/LanguageSelect";
-import { EmptyState, ErrorBox, ListSkeleton, Panel } from "@/components/ui";
+import { PageContainer, SiteHeader } from "@/components/layout";
+import { EmptyState, ErrorBox, ListSkeleton, Card, PageTitle } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
 
@@ -39,28 +40,26 @@ export default function CreditsPage() {
 
   return (
     <div className="min-h-dvh">
-      <header className="flex h-14 items-center justify-between gap-3 bg-primary px-4 text-on-primary">
-        <Link href="/" className="inline-flex min-h-11 items-center font-bold">
+      <SiteHeader size="narrow">
+        <Link href="/" className="inline-flex min-h-11 items-center font-bold hover:underline">
           {t("shop.backToShop")}
         </Link>
         <LanguageSelect compact />
-      </header>
+      </SiteHeader>
 
-      <main className="mx-auto max-w-4xl px-4 py-5">
-        <h1 className="mb-2 text-[26px] font-bold">{t("credits.title")}</h1>
-        <p className="mb-1 text-muted">{t("credits.intro")}</p>
-        <p className="mb-4 text-muted">{t("credits.categories")}</p>
+      <PageContainer as="main" size="narrow">
+        <PageTitle title={t("credits.title")} subtitle={`${t("credits.intro")} ${t("credits.categories")}`} />
 
         {loading && !data && <ListSkeleton rows={4} />}
         {error !== undefined && <ErrorBox messageKey="credits.loadFailed" onRetry={reload} />}
         {data && data.length === 0 && (
-          <Panel>
+          <Card>
             <EmptyState title={t("credits.empty")} text="" />
-          </Panel>
+          </Card>
         )}
 
         {data && data.length > 0 && (
-          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-card">
             {data.map((credit) => (
               <li key={credit.file} className="flex items-start gap-3 p-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a small static picture */}
@@ -89,7 +88,7 @@ export default function CreditsPage() {
             ))}
           </ul>
         )}
-      </main>
+      </PageContainer>
     </div>
   );
 }

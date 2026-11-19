@@ -20,7 +20,7 @@ import { showPhone } from "@/lib/phone";
 import type { OrderStatus } from "@/lib/types";
 import { useAsync } from "@/lib/useAsync";
 import { BookIcon, CloseIcon, WhatsAppIcon } from "./Icons";
-import { ErrorBox, ListSkeleton, Panel } from "./ui";
+import { ErrorBox, ListSkeleton, Card } from "./ui";
 
 export const ORDER_STATUSES: OrderStatus[] = ["new", "confirmed", "delivered", "cancelled"];
 
@@ -118,14 +118,13 @@ export default function OrderDrawer({
     ) : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="anim-fade fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="order-drawer-title"
         onClick={(event) => event.stopPropagation()}
-        style={{ animation: "hk-slide-in 0.18s ease-out" }}
-        className="h-full w-full overflow-y-auto bg-canvas md:max-w-xl"
+        className="anim-drawer h-full w-full overflow-y-auto bg-canvas md:max-w-xl"
       >
         <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3">
           <div className="min-w-0">
@@ -165,7 +164,7 @@ export default function OrderDrawer({
                 </div>
               )}
 
-              <Panel title={order.customer_name}>
+              <Card reveal={false} title={order.customer_name}>
                 <dl className="space-y-3">
                   {detail(t("orders.colPhone"), showPhone(order.customer_phone))}
                   {detail(t("orders.address"), order.address)}
@@ -181,9 +180,9 @@ export default function OrderDrawer({
                   <WhatsAppIcon width={18} height={18} />
                   {t("orders.whatsappCustomer")}
                 </a>
-              </Panel>
+              </Card>
 
-              <Panel flush title={t("orders.colItems")}>
+              <Card reveal={false} flush title={t("orders.colItems")}>
                 <table className="w-full border-collapse">
                   <thead>
                     <tr>
@@ -215,9 +214,9 @@ export default function OrderDrawer({
                     </tr>
                   </tfoot>
                 </table>
-              </Panel>
+              </Card>
 
-              <Panel title={t("orders.changeStatus")}>
+              <Card reveal={false} title={t("orders.changeStatus")}>
                 {/* Four choices: two rows on a phone, one row on wider screens */}
                 <div role="radiogroup" aria-label={t("orders.changeStatus")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {ORDER_STATUSES.map((status) => {
@@ -239,9 +238,9 @@ export default function OrderDrawer({
                     );
                   })}
                 </div>
-              </Panel>
+              </Card>
 
-              <Panel>
+              <Card reveal={false}>
                 {inKhata ? (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="inline-flex items-center gap-2 font-semibold text-payment">
@@ -270,7 +269,7 @@ export default function OrderDrawer({
                     <p className="mt-2 text-muted">{order.status === "cancelled" ? t("orders.cancelledNoKhata") : t("orders.khataHelp")}</p>
                   </>
                 )}
-              </Panel>
+              </Card>
             </>
           )}
         </div>

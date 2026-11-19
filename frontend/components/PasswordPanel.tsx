@@ -9,7 +9,7 @@ import { changePassword } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import { ownerErrorKey } from "@/lib/owner-errors";
 import Field from "./owner/Field";
-import { Panel } from "./ui";
+import { Card } from "./ui";
 
 export default function PasswordPanel() {
   const { t } = useI18n();
@@ -39,8 +39,8 @@ export default function PasswordPanel() {
   };
 
   return (
-    <Panel title={t("settings.passwordPanel")}>
-      <form onSubmit={submit} noValidate className="max-w-xl">
+    <Card title={t("settings.passwordPanel")}>
+      <form onSubmit={submit} noValidate>
         <Field
           label={t("settings.currentPassword")}
           secret
@@ -76,6 +76,6 @@ export default function PasswordPanel() {
           </p>
         </div>
       </form>
-    </Panel>
+    </Card>
   );
 }

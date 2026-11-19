@@ -164,13 +164,13 @@ export default function PhotoDialog({
     "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 font-semibold hover:border-leaf hover:bg-leaf-light disabled:opacity-50";
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="anim-fade fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="photo-dialog-title"
         onClick={(event) => event.stopPropagation()}
-        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-surface p-5 sm:rounded-2xl"
+        className="anim-dialog max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-surface p-6 sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id="photo-dialog-title" className="text-lg font-bold">
@@ -238,7 +238,7 @@ export default function PhotoDialog({
               <label htmlFor="photo-query" className="sr-only">
                 {t("photo.searchLabel")}
               </label>
-              <input id="photo-query" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={80} className="min-h-11 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3" autoFocus />
+              <input id="photo-query" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={80} className="min-h-12 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3" autoFocus />
               <button type="submit" disabled={searching || !query.trim()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-action px-4 font-semibold text-white hover:bg-action-dark disabled:opacity-50">
                 <SearchIcon width={18} height={18} />
                 {searching ? t("photo.searching") : t("photo.search")}

@@ -28,6 +28,7 @@ import {
   MessageCircle,
   Mic,
   Minus,
+  Ellipsis,
   Package,
   Pencil,
   Phone,
@@ -86,6 +87,7 @@ export const CartIcon = make(ShoppingCart);
 export const BasketIcon = make(ShoppingBasket);
 export const PlusIcon = make(Plus);
 export const MinusIcon = make(Minus);
+export const MoreIcon = make(Ellipsis);
 export const TrashIcon = make(Trash2);
 export const BoxIcon = make(Package);
 export const ArrowUpIcon = make(ArrowUp);

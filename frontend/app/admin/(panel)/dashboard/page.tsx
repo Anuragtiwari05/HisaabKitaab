@@ -15,11 +15,13 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import Chart, { type ChartPoint, type ChartSeries } from "@/components/Chart";
-import { Amount, EmptyState, ErrorBox, PageHeader, Panel, Segmented, Skeleton, Stat } from "@/components/ui";
+import { Amount, EmptyState, ErrorBox, PageTitle, Card, Segmented, Skeleton, Stat } from "@/components/ui";
 import { getCustomers, getDailyStats, getOrderStats, getOverdue, getTopDues } from "@/lib/api";
 import { formatDay, formatDayLong, formatRupees } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useAsync } from "@/lib/useAsync";
+import { PageContainer } from "@/components/layout";
+import { CountUp } from "@/components/motion";
 
 type Range = 7 | 14 | 30;
 const RANGES: Range[] = [7, 14, 30];
@@ -81,11 +83,11 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5">
-      <PageHeader title={t("dashboard.title")} subtitle={t("dashboard.subtitle")} />
+    <PageContainer size="default">
+      <PageTitle title={t("dashboard.title")} subtitle={t("dashboard.subtitle")} />
 
       {/* One row of filters above everything it controls */}
-      <div className="mb-4">
+      <div className="mb-6">
         <Segmented
           label={t("dashboard.range")}
           value={days}
@@ -95,37 +97,37 @@ export default function DashboardPage() {
       </div>
 
       {(lists.error !== undefined || stats.error !== undefined || orderStats.error !== undefined) && (
-        <div className="mb-4">
+        <div className="mb-6">
           <ErrorBox error={lists.error ?? stats.error ?? orderStats.error} onRetry={retryAll} />
         </div>
       )}
 
       {/* Headline numbers */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel>
+        <Card className="border-l-4 border-l-primary bg-hero-soft" from="left">
           {today ? (
-            <Stat hero label={t("dashboard.outstanding")} value={formatRupees(today.outstanding)} tone="red" />
+            <Stat hero label={t("dashboard.outstanding")} value={<CountUp value={today.outstanding} format={formatRupees} />} tone="red" />
           ) : (
             <Skeleton className="h-20" />
           )}
-        </Panel>
-        <Panel className="lg:col-span-2">
+        </Card>
+        <Card className="lg:col-span-2" from="right" delay={50}>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Stat label={t("dashboard.owing")} value={lists.data ? owing.length : "-"} />
+            <Stat label={t("dashboard.owing")} value={lists.data ? <CountUp value={owing.length} /> : "-"} />
             <Stat
               label={t("dashboard.overdue")}
-              value={lists.data ? lists.data.overdue.length : "-"}
+              value={lists.data ? <CountUp value={lists.data.overdue.length} /> : "-"}
               tone={lists.data && lists.data.overdue.length > 0 ? "red" : "plain"}
             />
-            <Stat label={t("dashboard.todayGiven")} value={today ? formatRupees(today.credit) : "-"} tone="red" />
-            <Stat label={t("dashboard.todayReceived")} value={today ? formatRupees(today.payment) : "-"} tone="green" />
+            <Stat label={t("dashboard.todayGiven")} value={today ? <CountUp value={today.credit} format={formatRupees} /> : "-"} tone="red" />
+            <Stat label={t("dashboard.todayReceived")} value={today ? <CountUp value={today.payment} format={formatRupees} /> : "-"} tone="green" />
           </div>
-        </Panel>
+        </Card>
       </div>
 
       {/* Charts. While reloading, the old chart stays visible and fades a little */}
-      <div className={`mt-4 grid gap-4 lg:grid-cols-2 ${stats.loading && stats.data ? "opacity-60" : ""}`}>
-        <Panel>
+      <div className={`mt-6 grid gap-4 lg:grid-cols-2 ${stats.loading && stats.data ? "opacity-60" : ""}`}>
+        <Card from="left">
           {stats.data ? (
             <Chart
               kind="bars"
@@ -137,8 +139,8 @@ export default function DashboardPage() {
           ) : (
             <Skeleton className="h-72" />
           )}
-        </Panel>
-        <Panel>
+        </Card>
+        <Card from="right" delay={50}>
           {stats.data ? (
             <Chart
               kind="line"
@@ -149,7 +151,7 @@ export default function DashboardPage() {
           ) : (
             <Skeleton className="h-72" />
           )}
-        </Panel>
+        </Card>
       </div>
 
       {/* Orders from the shop */}
@@ -166,24 +168,24 @@ export default function DashboardPage() {
           </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Panel>
-            <Stat label={t("dashboard.ordersInRange")} value={orderSummary ? orderSummary.orders : "-"} />
-          </Panel>
-          <Panel>
-            <Stat label={t("dashboard.ordersValue")} value={orderSummary ? formatRupees(orderSummary.total_value) : "-"} />
-          </Panel>
-          <Panel>
-            <Stat label={t("dashboard.ordersAverage")} value={orderSummary ? formatRupees(orderSummary.average_value) : "-"} />
-          </Panel>
-          <Panel>
+          <Card>
+            <Stat label={t("dashboard.ordersInRange")} value={orderSummary ? <CountUp value={orderSummary.orders} /> : "-"} />
+          </Card>
+          <Card>
+            <Stat label={t("dashboard.ordersValue")} value={orderSummary ? <CountUp value={orderSummary.total_value} format={formatRupees} /> : "-"} />
+          </Card>
+          <Card>
+            <Stat label={t("dashboard.ordersAverage")} value={orderSummary ? <CountUp value={orderSummary.average_value} format={formatRupees} /> : "-"} />
+          </Card>
+          <Card>
             <Stat
               label={t("dashboard.ordersWaiting")}
-              value={orderSummary ? orderSummary.new_orders : "-"}
+              value={orderSummary ? <CountUp value={orderSummary.new_orders} /> : "-"}
               tone={orderSummary && orderSummary.new_orders > 0 ? "red" : "plain"}
             />
-          </Panel>
+          </Card>
         </div>
-        <Panel className={`mt-4 ${orderStats.loading && orderStats.data ? "opacity-60" : ""}`}>
+        <Card className={`mt-4 ${orderStats.loading && orderStats.data ? "opacity-60" : ""}`}>
           {orderStats.data ? (
             <Chart
               kind="bars"
@@ -196,12 +198,12 @@ export default function DashboardPage() {
           ) : (
             <Skeleton className="h-72" />
           )}
-        </Panel>
+        </Card>
       </section>
 
       {/* Tables */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Panel title={t("dashboard.topDues")} flush>
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <Card title={t("dashboard.topDues")} flush>
           {!lists.data ? (
             <Skeleton className="m-4 h-40" />
           ) : lists.data.topDues.length === 0 ? (
@@ -228,9 +230,9 @@ export default function DashboardPage() {
               </tbody>
             </table>
           )}
-        </Panel>
+        </Card>
 
-        <Panel title={t("dashboard.overdueList")} flush>
+        <Card title={t("dashboard.overdueList")} flush>
           {!lists.data ? (
             <Skeleton className="m-4 h-40" />
           ) : lists.data.overdue.length === 0 ? (
@@ -257,8 +259,8 @@ export default function DashboardPage() {
               </tbody>
             </table>
           )}
-        </Panel>
+        </Card>
       </div>
-    </div>
+    </PageContainer>
   );
 }

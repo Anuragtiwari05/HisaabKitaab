@@ -15,7 +15,7 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { CheckIcon, CopyIcon, DownloadIcon, PrinterIcon, WhatsAppIcon } from "./Icons";
-import { Panel } from "./ui";
+import { Card } from "./ui";
 
 /** The browser key that the Products checklist reads. */
 export const SHARED_KEY = "hisaabkitaab-shared";
@@ -133,7 +133,7 @@ export default function SharePanel({ slug, name }: { slug: string; name: string 
     <>
       {/* ---------- The page on the screen ---------- */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] print:hidden">
-        <Panel>
+        <Card>
           <label htmlFor="share-link" className="mb-1 block font-medium">
             {t("share.linkLabel")}
           </label>
@@ -170,9 +170,9 @@ export default function SharePanel({ slug, name }: { slug: string; name: string 
               {t("share.poster")}
             </button>
           </div>
-        </Panel>
+        </Card>
 
-        <Panel className="self-start">
+        <Card className="self-start">
           <div className="mx-auto flex aspect-square w-full max-w-72 items-center justify-center rounded-md bg-white">
             {qrUrl && (
               // eslint-disable-next-line @next/next/no-img-element -- a data address made in the browser
@@ -181,7 +181,7 @@ export default function SharePanel({ slug, name }: { slug: string; name: string 
             {!qrUrl && qrFailed && <p role="alert" className="p-4 text-center text-credit">{t("share.qrFailed")}</p>}
           </div>
           <p className="mt-2 text-center font-semibold">{name}</p>
-        </Panel>
+        </Card>
       </div>
 
       {/* ---------- The A4 poster: only when printing ---------- */}

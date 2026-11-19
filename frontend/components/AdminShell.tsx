@@ -7,8 +7,10 @@
 //      which shop this is, and the shop's name is shown in the frame.
 //   2. Top bar (always): the shop name, "View shop" (the customer page of THIS shop), the language
 //      drop down and the Log out button. On phones it also holds the Share and Settings icons.
-//   3. Desktop: a dark side bar on the left with the six screens plus Share and Settings.
-//      Phone: a tab bar at the bottom with the six main screens.
+//   3. Desktop: a dark side bar on the left with the six main screens (Chat, Khata, Products, Orders,
+//      Dashboard, Share) and a "More" group (Reminders, Settings). Bills are opened from Khata, one per customer.
+//      Phone: a tab bar at the bottom with the six main screens, and a "More" menu in the top bar.
+//      The setup guide (/admin/setup) hides both, so a new owner sees only the guide.
 //   4. A red badge on Orders shows how many orders are new.
 // The page itself scrolls inside the middle part.
 
@@ -18,25 +20,26 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { checkSession, getOrderCounts, logout, setUnauthorizedHandler } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import { onOrdersChanged } from "@/lib/orders-events";
-import { BellIcon, BookIcon, BoxIcon, ChartIcon, ChatIcon, LogoutIcon, ReceiptIcon, SettingsIcon, ShareIcon, StoreIcon } from "./Icons";
+import { BellIcon, BookIcon, BoxIcon, ChartIcon, ChatIcon, LogoutIcon, MoreIcon, ReceiptIcon, SettingsIcon, ShareIcon, StoreIcon } from "./Icons";
+import { PageContainer } from "./layout";
 import LanguageSelect from "./LanguageSelect";
 import { ErrorBox, Skeleton } from "./ui";
 
 const APP_NAME = "HisaabKitaab";
 
-// The six screens
+// The six main screens
 const LINKS: { href: string; key: Key; Icon: typeof ChatIcon; badge?: "orders" }[] = [
   { href: "/admin/chat/", key: "nav.chat", Icon: ChatIcon },
   { href: "/admin/khata/", key: "nav.khata", Icon: BookIcon },
-  { href: "/admin/dashboard/", key: "nav.dashboard", Icon: ChartIcon },
-  { href: "/admin/reminders/", key: "nav.reminders", Icon: BellIcon },
   { href: "/admin/products/", key: "nav.products", Icon: BoxIcon },
   { href: "/admin/orders/", key: "nav.orders", Icon: ReceiptIcon, badge: "orders" },
+  { href: "/admin/dashboard/", key: "nav.dashboard", Icon: ChartIcon },
+  { href: "/admin/share/", key: "nav.share", Icon: ShareIcon },
 ];
 
-// Share and Settings: in the side bar on computers, icon buttons in the top bar on phones
-const EXTRA_LINKS: { href: string; key: Key; Icon: typeof ChatIcon }[] = [
-  { href: "/admin/share/", key: "nav.share", Icon: ShareIcon },
+// The less used screens, grouped under "More"
+const MORE_LINKS: { href: string; key: Key; Icon: typeof ChatIcon }[] = [
+  { href: "/admin/reminders/", key: "nav.reminders", Icon: BellIcon },
   { href: "/admin/settings/", key: "nav.settings", Icon: SettingsIcon },
 ];
 
@@ -78,6 +81,9 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   // The shop this login belongs to (the answer of the login check)
   const [shop, setShop] = useState<{ slug: string; name: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The phone "More" menu: the page it was opened on (a new page closes it)
+  const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null);
+  const menuOpen = menuOpenAt === pathname;
   const newOrders = useNewOrderCount(gate === "ready", pathname);
 
   // Tell the browser (and screen readers) which language the page is in
@@ -126,11 +132,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
   /** True for the link of the page we are on. */
   const isActive = (href: string) => pathname.startsWith(href);
+  const moreActive = MORE_LINKS.some((link) => isActive(link.href));
+  // The setup guide has the whole screen to itself: no side bar, no tab bar
+  const focused = pathname.startsWith("/admin/setup");
 
   // Nothing private is drawn until the server says we are logged in
   if (gate !== "ready") {
     return (
-      <div className="mx-auto max-w-md space-y-3 px-4 py-10" role="status" aria-label={t("common.loading")}>
+      <div className="mx-auto max-w-md space-y-3 px-4 py-8" role="status" aria-label={t("common.loading")}>
         {gate === "failed" ? (
           // A 401 is already on its way to the login page, so only other problems show here
           <ErrorBox error={gateError} onRetry={retry} />
@@ -158,13 +167,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
     ) : null;
 
   const topButton =
-    "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 font-medium hover:border-brand hover:bg-brand-soft";
+    "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-on-primary/30 bg-surface px-3 font-medium hover:border-brand hover:bg-brand-soft";
 
   return (
     <div className="flex h-dvh print:block print:h-auto">
       {/* Desktop side bar */}
-      <aside className="hidden w-60 shrink-0 flex-col bg-sidebar text-white md:flex print:hidden">
-        <div className="border-b border-white/10 px-5 py-4">
+      <aside className={`${focused ? "hidden" : "hidden md:flex"} w-60 shrink-0 flex-col bg-sidebar text-white print:hidden`}>
+        <div className="flex h-16 shrink-0 flex-col justify-center border-b border-white/10 px-6">
           <p className="text-xl font-bold leading-tight">{APP_NAME}</p>
           <p className="truncate text-sm font-medium text-primary">{shop?.name ?? t("nav.shopFallback")}</p>
         </div>
@@ -183,58 +192,87 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               {badge(link, false)}
             </Link>
           ))}
-          <div className="my-2 border-t border-white/10" />
-          {EXTRA_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={isActive(link.href) ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-3 rounded-md px-3 font-medium ${
-                isActive(link.href) ? "bg-primary text-on-primary" : "text-white/80 hover:bg-sidebar-hover hover:text-white"
-              }`}
-            >
-              <link.Icon width={20} height={20} />
-              {t(link.key)}
-            </Link>
-          ))}
+          {/* Less used screens. Open by itself when one of them is the page on screen. */}
+          <details open={moreActive} className="mt-2 border-t border-white/10 pt-2">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-md px-3 font-medium text-white/80 hover:bg-sidebar-hover hover:text-white [&::-webkit-details-marker]:hidden">
+              <MoreIcon width={20} height={20} />
+              {t("nav.more")}
+            </summary>
+            <div className="mt-1 space-y-1">
+              {MORE_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive(link.href) ? "page" : undefined}
+                  className={`flex min-h-11 items-center gap-3 rounded-md pl-6 pr-3 font-medium ${
+                    isActive(link.href) ? "bg-primary text-on-primary" : "text-white/80 hover:bg-sidebar-hover hover:text-white"
+                  }`}
+                >
+                  <link.Icon width={20} height={20} />
+                  {t(link.key)}
+                </Link>
+              ))}
+            </div>
+          </details>
         </nav>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col print:block">
         {/* Top bar: the shop link, language drop down and log out are always here */}
-        <header className="flex h-14 shrink-0 items-center justify-end gap-2 border-b border-line bg-surface px-3 min-[420px]:justify-between md:justify-end md:px-4 print:hidden">
-          <p className="hidden min-w-0 truncate text-lg font-bold leading-tight text-brand min-[420px]:block md:hidden">
-            {shop?.name ?? APP_NAME}
-          </p>
-          <div className="flex items-center gap-2">
-            <Link href={shop ? `/s/${shop.slug}/` : "/"} aria-label={t("nav.viewShop")} className={topButton}>
-              <StoreIcon width={18} height={18} />
-              <span className="hidden md:inline">{t("nav.viewShop")}</span>
-            </Link>
-            {/* Phones only: the side bar has these two on computers */}
-            {EXTRA_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-label={t(link.key)}
-                aria-current={isActive(link.href) ? "page" : undefined}
-                className={`${topButton} md:hidden ${isActive(link.href) ? "border-brand bg-brand-soft" : ""}`}
-              >
-                <link.Icon width={18} height={18} />
+        <header className="relative z-20 shrink-0 bg-header text-on-primary shadow-header print:hidden">
+          {/* Same container as the page under it, so the buttons end where the page content ends */}
+          <PageContainer size="default" flush className="flex h-16 items-center justify-end gap-2 min-[420px]:justify-between md:justify-end">
+            <p className="hidden min-w-0 truncate text-lg font-bold leading-tight min-[420px]:block md:hidden">
+              {shop?.name ?? APP_NAME}
+            </p>
+            <div className="flex items-center gap-2">
+              <Link href={shop ? `/s/${shop.slug}/` : "/"} aria-label={t("nav.viewShop")} className={topButton}>
+                <StoreIcon width={18} height={18} />
+                <span className="hidden md:inline">{t("nav.viewShop")}</span>
               </Link>
-            ))}
-            <LanguageSelect compact />
-            <button type="button" onClick={logOut} aria-label={t("nav.logout")} className={topButton}>
-              <LogoutIcon width={18} height={18} />
-              <span className="hidden md:inline">{t("nav.logout")}</span>
-            </button>
-          </div>
+              {/* Phones only (the side bar has "More" on computers) */}
+              {!focused && (
+                <div className="relative md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpenAt(menuOpen ? null : pathname)}
+                    aria-expanded={menuOpen}
+                    aria-label={t("nav.more")}
+                    className={`${topButton} ${moreActive || menuOpen ? "border-brand bg-brand-soft" : ""}`}
+                  >
+                    <MoreIcon width={18} height={18} />
+                  </button>
+                  {menuOpen && (
+                    <ul className="absolute right-0 top-full z-50 mt-1 min-w-44 rounded-md border border-line bg-surface py-1 shadow-card-hover">
+                      {MORE_LINKS.map((link) => (
+                        <li key={link.href}>
+                          <Link
+                            href={link.href}
+                            aria-current={isActive(link.href) ? "page" : undefined}
+                            className={`flex min-h-11 items-center gap-3 px-4 font-medium hover:bg-brand-soft ${isActive(link.href) ? "text-brand" : ""}`}
+                          >
+                            <link.Icon width={18} height={18} />
+                            {t(link.key)}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+              <LanguageSelect compact />
+              <button type="button" onClick={logOut} aria-label={t("nav.logout")} className={topButton}>
+                <LogoutIcon width={18} height={18} />
+                <span className="hidden md:inline">{t("nav.logout")}</span>
+              </button>
+            </div>
+          </PageContainer>
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">{children}</main>
 
         {/* Phone tab bar */}
-        <nav aria-label={t("nav.main")} className="shrink-0 border-t border-line bg-surface md:hidden print:hidden">
+        <nav aria-label={t("nav.main")} className={`shrink-0 border-t border-line bg-surface md:hidden print:hidden ${focused ? "hidden" : ""}`}>
           <ul className="grid grid-cols-6">
             {LINKS.map((link) => (
               <li key={link.href} className="relative min-w-0">
