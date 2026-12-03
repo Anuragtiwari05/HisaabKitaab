@@ -42,7 +42,7 @@ export default function ThanksView({
         <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-payment-soft text-payment">
           <CheckIcon width={30} height={30} />
         </span>
-        <h1 className="mt-3 text-2xl font-bold leading-tight">{firstName ? t("shop.thanks", { name: firstName }) : t("shop.thanksNoName")}</h1>
+        <h1 className="mt-3 text-page font-black leading-tight">{firstName ? t("shop.thanks", { name: firstName }) : t("shop.thanksNoName")}</h1>
         <p className="mt-1 text-lg font-semibold tabular-nums">{t("shop.orderNumber", { id: order.order_id })}</p>
         <p className="mt-3 rounded-lg bg-yellow-light px-3 py-2 text-ink">{t("shop.oneMoreStep")}</p>
         {order.delivery?.free && (
@@ -92,7 +92,7 @@ export default function ThanksView({
         </ul>
         <div className="flex items-baseline justify-between p-4">
           <p className="text-lg font-semibold">{t("shop.total")}</p>
-          <p className="text-2xl font-bold tabular-nums">{formatRupees(order.total)}</p>
+          <p className="text-page font-black tabular-nums">{formatRupees(order.total)}</p>
         </div>
       </Card>
     </PageContainer>

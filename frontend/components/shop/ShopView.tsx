@@ -33,8 +33,9 @@ import CartPanel, { cartCount, cartTotal, EmptyArt, type CartItem } from "./Cart
 import CategoryTiles from "./CategoryTiles";
 import { CategoryChips, CategoryRail } from "./CategoryNav";
 import CheckoutView from "./CheckoutView";
+import { Reveal } from "../motion";
 import OfferBanners from "./OfferBanners";
-import { PageContainer } from "../layout";
+import { Button, PageContainer } from "../layout";
 import ProductList, { ProductSkeletons } from "./ProductList";
 import ShopHeader from "./ShopHeader";
 import ShopNotFound from "./ShopNotFound";
@@ -218,6 +219,7 @@ export default function ShopView() {
         onQuery={setQuery}
         onCart={() => setCartOpen(true)}
         isHome={inShop}
+        hasHero={Boolean(browsing && !searching)}
       />
 
       {/* ---------- Checkout and Thank you ---------- */}
@@ -233,7 +235,19 @@ export default function ShopView() {
         <>
           {/* Banners and category tiles are for browsing; a search shows only the results */}
           {browsing && !searching && (
-            <div className="border-b border-primary-dark/20 bg-cream pb-6">
+            <div className="border-b border-line bg-cream pb-6">
+              <PageContainer size="full" flush className="pt-5">
+                <Reveal className="relative isolate grid overflow-hidden rounded-xl bg-sidebar text-cream md:grid-cols-[1fr_32%]">
+                  <div className="min-w-0 px-6 py-8 sm:px-10 sm:py-12">
+                    <h1 className="break-words text-display font-black leading-[1.02]">{shopName || t("shop.defaultName")}</h1>
+                    <p className="editorial-note mt-4"><span className="editorial-tag box-decoration-clone">{t("shop.tagline")}</span></p>
+                  </div>
+                  <div className="relative h-28 overflow-hidden bg-primary md:h-auto">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- static export */}
+                    <img src="/images/categories/vegetables.webp" alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
+                  </div>
+                </Reveal>
+              </PageContainer>
               <OfferBanners freeDeliveryAbove={freeDeliveryAbove} />
               <CategoryTiles categories={categories} onSelect={selectCategory} />
             </div>
@@ -259,7 +273,7 @@ export default function ShopView() {
                     type="button"
                     onClick={() => setNotice(null)}
                     aria-label={t("shop.dismiss")}
-                    className="flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-warn/10"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-warn/10"
                   >
                     <CloseIcon width={18} height={18} />
                   </button>
@@ -332,16 +346,15 @@ export default function ShopView() {
           {/* Phones: the orange bar at the bottom opens the cart sheet */}
           {data && itemCount > 0 && !cartOpen && (
             <div className="anim-sheet fixed inset-x-0 bottom-0 z-40 bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-sheet lg:hidden">
-              <button
-                type="button"
+              <Button
                 onClick={() => setCartOpen(true)}
-                className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-action px-4 text-lg font-bold text-white hover:bg-action-dark"
+                className="min-h-12 w-full !justify-between text-start"
               >
                 <span>
                   {itemCount === 1 ? t("shop.itemOne") : t("shop.itemsCount", { count: itemCount })} · {formatRupees(total)}
                 </span>
                 <span>{t("shop.viewCart")}</span>
-              </button>
+              </Button>
             </div>
           )}
         </>

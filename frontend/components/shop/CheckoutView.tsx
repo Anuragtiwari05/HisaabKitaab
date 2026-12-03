@@ -316,7 +316,7 @@ export default function CheckoutView({
             {items.length > 0 && <DeliveryProgress total={total} threshold={freeDeliveryAbove} />}
             <div className="flex items-baseline justify-between">
               <p className="text-lg font-semibold">{t("shop.totalItems", { count })}</p>
-              <p className="text-2xl font-bold tabular-nums">{formatRupees(total)}</p>
+              <p className="text-page font-black tabular-nums">{formatRupees(total)}</p>
             </div>
             <button
               type="submit"

@@ -14,7 +14,7 @@
 // Spacing uses only Tailwind's 4, 8, 12, 16, 24 and 32 pixel steps (1, 2, 3, 4, 6, 8).
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export const PAGE_WIDTHS = {
   full: "max-w-[1760px]",
@@ -27,7 +27,7 @@ export type PageWidth = keyof typeof PAGE_WIDTHS;
 
 /** The look of every text box, select and text area: 48px high, full width, same border. */
 export const inputClass =
-  "min-h-12 w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 text-ink placeholder:text-muted hover:border-ink/40";
+  "min-h-12 w-full min-w-0 rounded-xl border border-line-strong bg-surface px-4 text-ink placeholder:text-muted hover:border-ink/40";
 
 export function PageContainer({
   size = "default",
@@ -67,7 +67,7 @@ export function SiteHeader({
   return (
     <header className="bg-header text-on-primary shadow-header print:hidden">
       <PageContainer size={size} flush className="flex h-16 items-center justify-between gap-3">
-        <Link href="/" aria-label={brandLabel} className="inline-flex min-h-11 items-center text-2xl font-extrabold">
+        <Link href="/" aria-label={brandLabel} className="inline-flex min-h-11 items-center font-display text-xl font-black tracking-tight sm:text-2xl">
           HisaabKitaab
         </Link>
         <div className="flex items-center gap-2">{children}</div>
@@ -77,9 +77,9 @@ export function SiteHeader({
 }
 
 /** The one centred card that holds a form (login, sign up, forgot password, the home card). */
-export function FormCard({ children, wide = false, className = "" }: { children: ReactNode; wide?: boolean; className?: string }) {
+export function FormCard({ children, wide = false, dark = false, className = "" }: { children: ReactNode; wide?: boolean; dark?: boolean; className?: string }) {
   return (
-    <div className={`anim-pop mx-auto w-full rounded-lg border border-line bg-surface p-6 shadow-card ${wide ? "max-w-lg" : "max-w-sm"} ${className}`}>
+    <div className={`anim-pop mx-auto w-full rounded-[1.75rem] border p-5 sm:p-8 ${dark ? "border-sidebar bg-sidebar text-cream" : "border-line bg-surface shadow-card"} ${wide ? "max-w-lg" : "max-w-md"} ${className}`}>
       {children}
     </div>
   );
@@ -101,7 +101,7 @@ export function FormField({
 }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-1 block font-medium">
+      <label htmlFor={htmlFor} className="editorial-label mb-2 block">
         {label}
       </label>
       {children}
@@ -113,4 +113,16 @@ export function FormField({
       )}
     </div>
   );
+}
+
+export function Button({
+  appearance = "ink",
+  className = "",
+  type = "button",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { appearance?: "ink" | "yellow" }) {
+  const color = appearance === "yellow"
+    ? "bg-primary text-on-primary hover:bg-yellow-light"
+    : "bg-action text-white hover:bg-action-dark";
+  return <button type={type} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 font-bold disabled:opacity-60 ${color} ${className}`} {...props} />;
 }

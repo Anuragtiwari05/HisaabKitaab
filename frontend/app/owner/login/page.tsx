@@ -56,7 +56,7 @@ export default function OwnerLoginPage() {
   return (
     <OwnerFrame>
       <form onSubmit={submit} noValidate>
-        <h1 className="mb-6 mt-4 text-2xl font-bold leading-tight">{t("owner.login.title")}</h1>
+        <h1 className="mb-6 mt-4 text-page font-black leading-tight">{t("owner.login.title")}</h1>
 
         <Field
           label={t("owner.shopId")}

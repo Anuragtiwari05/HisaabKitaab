@@ -183,7 +183,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               key={link.href}
               href={link.href}
               aria-current={isActive(link.href) ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-3 rounded-md px-3 font-medium ${
+              className={`flex min-h-11 items-center gap-3 rounded-full px-3 font-medium ${
                 isActive(link.href) ? "bg-primary text-on-primary" : "text-white/80 hover:bg-sidebar-hover hover:text-white"
               }`}
             >
@@ -194,7 +194,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           ))}
           {/* Less used screens. Open by itself when one of them is the page on screen. */}
           <details open={moreActive} className="mt-2 border-t border-white/10 pt-2">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-md px-3 font-medium text-white/80 hover:bg-sidebar-hover hover:text-white [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-full px-3 font-medium text-white/80 hover:bg-sidebar-hover hover:text-white [&::-webkit-details-marker]:hidden">
               <MoreIcon width={20} height={20} />
               {t("nav.more")}
             </summary>
@@ -204,7 +204,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
                   key={link.href}
                   href={link.href}
                   aria-current={isActive(link.href) ? "page" : undefined}
-                  className={`flex min-h-11 items-center gap-3 rounded-md pl-6 pr-3 font-medium ${
+                  className={`flex min-h-11 items-center gap-3 rounded-full pl-6 pr-3 font-medium ${
                     isActive(link.href) ? "bg-primary text-on-primary" : "text-white/80 hover:bg-sidebar-hover hover:text-white"
                   }`}
                 >
@@ -272,19 +272,19 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         <main className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">{children}</main>
 
         {/* Phone tab bar */}
-        <nav aria-label={t("nav.main")} className={`shrink-0 border-t border-line bg-surface md:hidden print:hidden ${focused ? "hidden" : ""}`}>
-          <ul className="grid grid-cols-6">
+        <nav aria-label={t("nav.main")} className={`shrink-0 border-t border-sidebar-hover bg-sidebar text-cream md:hidden print:hidden ${focused ? "hidden" : ""}`}>
+          <ul className="grid grid-cols-[repeat(4,minmax(0,1fr))_minmax(4.5rem,1.2fr)_minmax(0,1fr)]">
             {LINKS.map((link) => (
               <li key={link.href} className="relative min-w-0">
                 <Link
                   href={link.href}
                   aria-current={isActive(link.href) ? "page" : undefined}
                   className={`flex min-h-16 flex-col items-center justify-center gap-0.5 px-0 text-xs font-medium leading-tight ${
-                    isActive(link.href) ? "border-t-2 border-brand text-brand" : "border-t-2 border-transparent text-muted"
+                    isActive(link.href) ? "border-t-2 border-primary text-primary" : "border-t-2 border-transparent text-cream"
                   }`}
                 >
                   <link.Icon width={22} height={22} />
-                  <span>{t(link.key)}</span>
+                  <span className="max-w-full break-words text-center">{t(link.key)}</span>
                 </Link>
                 {badge(link, true)}
               </li>

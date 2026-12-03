@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError, getShopInfo } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
+import { Button, FormField, inputClass } from "../layout";
 import { shopPath } from "@/lib/shop-slug";
 
 /** What a customer typed, as a Shop ID: trimmed, lowercase, spaces removed. */
@@ -16,7 +17,7 @@ export function cleanTypedShopId(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, "");
 }
 
-export default function ShopFinder({ initial = "" }: { initial?: string }) {
+export default function ShopFinder({ initial = "", onDark = false }: { initial?: string; onDark?: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const inputId = useId();
@@ -46,40 +47,39 @@ export default function ShopFinder({ initial = "" }: { initial?: string }) {
 
   return (
     <form onSubmit={open} noValidate>
-      <label htmlFor={inputId} className="mb-1 block font-semibold">
-        {t("entry.shopIdLabel")}
-      </label>
-      <input
-        id={inputId}
-        type="text"
-        inputMode="text"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          setProblem(null);
-        }}
-        placeholder={t("entry.shopIdPlaceholder")}
-        aria-invalid={problem !== null}
-        aria-describedby={problem ? `${inputId}-problem` : undefined}
-        className="min-h-12 w-full rounded-xl border border-line-strong bg-white px-3 text-ink placeholder:text-muted"
-      />
+      <FormField htmlFor={inputId} label={t("entry.shopIdLabel")}>
+        <input
+          id={inputId}
+          type="text"
+          inputMode="text"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="off"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setProblem(null);
+          }}
+          placeholder={t("entry.shopIdPlaceholder")}
+          aria-invalid={problem !== null}
+          aria-describedby={problem ? `${inputId}-problem` : undefined}
+          className={inputClass}
+        />
+      </FormField>
       {problem && (
-        <p id={`${inputId}-problem`} role="alert" className="mt-1 text-sm font-semibold text-credit">
+        <p id={`${inputId}-problem`} role="alert" className={`mt-2 rounded-lg px-2 py-1 text-sm font-semibold text-credit ${onDark ? "bg-credit-soft" : ""}`}>
           {t(problem)}
         </p>
       )}
-      <button
+      <Button
+        appearance={onDark ? "yellow" : "ink"}
         type="submit"
         disabled={busy}
-        className="mt-3 min-h-12 w-full rounded-xl bg-action px-6 text-lg font-bold text-white hover:bg-action-dark disabled:opacity-60"
+        className="mt-4 min-h-12 w-full"
       >
         {busy ? t("entry.checking") : t("entry.goToShop")}
-      </button>
+      </Button>
     </form>
   );
 }

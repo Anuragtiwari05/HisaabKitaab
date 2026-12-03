@@ -141,7 +141,7 @@ export default function OwnerSignupPage() {
   if (created) {
     return (
       <OwnerFrame wide>
-        <h1 className="mt-4 text-2xl font-bold leading-tight">{t("recovery.title")}</h1>
+        <h1 className="mt-4 text-page font-black leading-tight">{t("recovery.title")}</h1>
         <div className="mt-3">
           <RecoveryCodes codes={created.codes} shopName={created.shopName} shopId={created.shopId} />
         </div>
@@ -165,7 +165,7 @@ export default function OwnerSignupPage() {
   return (
     <OwnerFrame wide>
       <form onSubmit={submit} noValidate>
-        <h1 className="mb-6 mt-4 text-2xl font-bold leading-tight">{t("owner.signup.title")}</h1>
+        <h1 className="mb-6 mt-4 text-page font-black leading-tight">{t("owner.signup.title")}</h1>
 
         <Field
           label={t("owner.shopId")}

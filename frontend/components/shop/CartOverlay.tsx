@@ -37,7 +37,7 @@ export default function CartOverlay({ onClose, children }: { onClose: () => void
         aria-modal="true"
         aria-labelledby="cart-dialog-heading"
         onClick={(event) => event.stopPropagation()}
-        className="cart-panel relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface pb-[env(safe-area-inset-bottom)] lg:max-h-none lg:w-[26rem] lg:rounded-l-2xl lg:rounded-tr-none lg:pb-0"
+        className="cart-panel relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] bg-surface pb-[env(safe-area-inset-bottom)] lg:max-h-none lg:w-[26rem] lg:rounded-l-2xl lg:rounded-tr-none lg:pb-0"
       >
         <button
           ref={closeRef}

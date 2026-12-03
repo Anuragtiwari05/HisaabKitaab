@@ -61,7 +61,7 @@ export default function PhotoOffer({
   };
 
   return (
-    <section aria-labelledby="photo-offer-title" className="mb-4 rounded-lg border border-line border-l-4 border-l-primary bg-hero-soft px-4 py-3 shadow-card">
+    <section aria-labelledby="photo-offer-title" className="mb-4 rounded-lg border border-line bg-hero-soft px-4 py-3 shadow-card">
       <h2 id="photo-offer-title" className="font-semibold">
         {t("products.photoTitle", { name: product.name })}
       </h2>

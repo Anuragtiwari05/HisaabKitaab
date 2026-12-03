@@ -1,36 +1,22 @@
-/* globals.css
-   Job of this file: the look of the whole app in one place: the "Quick yellow" theme.
-   All colours are defined ONCE below as "tokens". Tailwind turns each token
-   into classes such as bg-primary, text-ink, border-line, so a colour is
-   changed here and nowhere else. The customer shop and the shopkeeper pages
-   use exactly the same tokens, so the app feels like one product.
-
-   The feeling: fast, bright, energetic quick commerce. A sunny yellow header,
-   solid green buttons, clean white cards on a cool light page.
-   Colour rules (every pair below was checked against WCAG AA, 4.5 to 1 for text):
-     - Text on yellow is ALWAYS the dark text colour. Never white on yellow.
-     - Text on green (action) is white.
-     - Secondary grey text is only used on white, the page or the light yellow, never on solid yellow. */
-
 @import "tailwindcss";
 
 @theme {
   /* ---------- Yellow: header, banners, highlights ---------- */
-  --color-primary: #f8cb46;          /* header background, banners, selected chips */
-  --color-on-primary: #1f1f1f;       /* text on the yellow (10.7 to 1) */
-  --color-primary-dark: #c99400;     /* outlines and labels next to yellow, never text on yellow */
-  --color-yellow-light: #fff6d6;     /* soft tiles, picture backgrounds, selected rows */
+  --color-primary: #ffd21f;
+  --color-on-primary: #201d17;
+  --color-primary-dark: #795a00;
+  --color-yellow-light: #fff1b5;
 
   /* ---------- Green: ADD buttons, steppers, cart bar, checkout, main buttons ---------- */
-  --color-action: #0c831f;           /* white text on it is 4.9 to 1 */
-  --color-action-dark: #0a6b19;      /* hover (white text 6.7 to 1) */
+  --color-action: #242019;
+  --color-action-dark: #403729;
 
   /* ---------- Depth and warmth (new): soft backgrounds, hero gradient, shadows ---------- */
-  --color-cream: #fffbea;            /* the light end of the yellow gradient, and warm section bands */
-  --color-hero-from: #fee9a0;        /* hero gradient start: dark text (13.6 to 1) or grey text (4.75 to 1) only, never red or green */
-  --color-hero-via: #fff3c4;
-  --color-hero-to: #fffdf4;
-  --color-section: #e9edf6;          /* a band that stands out a little from the page, for alternate sections */
+  --color-cream: #fff6dc;
+  --color-hero-from: #ffd21f;
+  --color-hero-via: #ffd21f;
+  --color-hero-to: #ffd21f;
+  --color-section: #f3e5bd;
 
   --shadow-card: 0 1px 2px rgb(31 31 31 / 0.06), 0 2px 8px rgb(31 31 31 / 0.06);
   --shadow-card-hover: 0 4px 8px rgb(31 31 31 / 0.08), 0 14px 28px rgb(31 31 31 / 0.14);
@@ -38,22 +24,22 @@
   --shadow-sheet: 0 -6px 24px rgb(31 31 31 / 0.18);
 
   /* ---------- Page, cards and lines ---------- */
-  --color-canvas: #f4f6fb;           /* page background */
-  --color-surface: #ffffff;          /* cards */
-  --color-line: #e8e8e8;             /* card borders and dividers */
-  --color-line-strong: #8f8f8f;      /* borders of inputs and buttons (3.2 to 1, clearly visible) */
+  --color-canvas: #f8efd7;
+  --color-surface: #fffaf0;
+  --color-line: #e3d5b3;
+  --color-line-strong: #887956;
 
   /* ---------- Text ---------- */
-  --color-ink: #1f1f1f;              /* main text */
-  --color-muted: #666666;            /* secondary text (5.3 to 1 on the page) */
+  --color-ink: #211e18;
+  --color-muted: #625642;
 
   /* ---------- Money meaning, the same everywhere ---------- */
-  --color-credit: #d93025;           /* udhaar given, amount due */
+  --color-credit: #ab251d;
   --color-credit-soft: #fff7f6;
-  --color-payment: #0c831f;          /* payment received */
+  --color-payment: #166637;
   --color-payment-soft: #f1faf2;
-  --color-orders: #f2b705;           /* orders (bar graph) */
-  --color-orders-outline: #c99400;   /* outline of the yellow bars, so they stay readable on white */
+  --color-orders: #ffd21f;
+  --color-orders-outline: #795a00;
 
   /* ---------- Soft notices ---------- */
   --color-warn: #8a5a00;
@@ -69,8 +55,8 @@
   --color-leaf-ink: #ffffff;                 /* text on the stepper */
   --color-leaf-light: var(--color-yellow-light);
   --color-subtle: var(--color-yellow-light);
-  --color-sidebar: #1f1f1f;                  /* the admin side bar is charcoal with a yellow active item */
-  --color-sidebar-hover: #333333;
+  --color-sidebar: #211e18;
+  --color-sidebar-hover: #3a3328;
 
   /* ---------- Charts ---------- */
   --color-chart-credit: var(--color-credit);
@@ -81,11 +67,17 @@
   --color-chart-grid: var(--color-line);
 
   /* ---------- Shape: friendlier, rounder corners ---------- */
-  --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1.25rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.625rem;
 
   /* Inter and Noto Sans Devanagari are loaded in layout.tsx (Devanagari is for Hindi and Marathi) */
+  --font-display: var(--font-grotesk), var(--font-devanagari), system-ui, sans-serif;
+  --font-editorial: var(--font-italic), var(--font-devanagari), Georgia, serif;
+  --font-mono: var(--font-ledger), var(--font-devanagari), monospace;
+  --text-display: clamp(2.65rem, 7vw, 5.5rem);
+  --text-page: clamp(2rem, 4vw, 3.75rem);
+  --ease-interface: cubic-bezier(0.23, 1, 0.32, 1);
   --font-sans: var(--font-inter), var(--font-devanagari), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, "Noto Sans", "Nirmala UI", Arial, sans-serif;
 }
@@ -108,7 +100,8 @@ h1,
 h2,
 h3 {
   line-height: 1.25;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  letter-spacing: -0.035em;
 }
 
 /* A clear green outline for keyboard users on every clickable thing (green shows on white and on yellow) */
@@ -120,7 +113,7 @@ h3 {
 /* Buttons and links feel alive: a soft press effect */
 button:not(:disabled),
 a[role="button"] {
-  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s, box-shadow 0.15s;
+  transition: transform 150ms var(--ease-interface), opacity 150ms ease-out;
 }
 button:not(:disabled):active {
   transform: scale(0.97);
@@ -143,12 +136,6 @@ button:not(:disabled):active {
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-line);
   vertical-align: middle;
-}
-
-/* Small bouncing dots for the typing indicator */
-@keyframes hk-bounce {
-  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
-  40% { transform: translateY(-3px); opacity: 1; }
 }
 
 /* ---------- Motion ----------
@@ -178,26 +165,26 @@ button:not(:disabled):active {
 /* A dark veil behind a dialog, drawer or sheet */
 .anim-fade { animation: hk-fade 0.2s ease-out; }
 /* A centred card or dialog: fades in and rises a little */
-.anim-pop { animation: hk-pop 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.anim-pop { animation: hk-pop 260ms var(--ease-interface); }
 /* A bottom sheet on phones; a drawer from the right on computers */
-.anim-sheet { animation: hk-slide-up 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.anim-sheet { animation: hk-slide-up 260ms var(--ease-interface); }
 @media (min-width: 1024px) {
-  .anim-sheet { animation: hk-slide-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .anim-sheet { animation: hk-slide-in 260ms var(--ease-interface); }
 }
 /* A side drawer (order, customer): slides in from the right on every screen size */
-.anim-drawer { animation: hk-slide-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.anim-drawer { animation: hk-slide-in 260ms var(--ease-interface); }
 /* A dialog: a bottom sheet on phones, a centred card that rises a little from 640px */
-.anim-dialog { animation: hk-slide-up 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.anim-dialog { animation: hk-slide-up 260ms var(--ease-interface); }
 @media (min-width: 640px) {
-  .anim-dialog { animation: hk-pop 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .anim-dialog { animation: hk-pop 260ms var(--ease-interface); }
 }
 
 /* ADD turns into the stepper (and back) with a small grow */
 .anim-swap { animation: hk-swap 0.2s ease-out; }
 /* The cart keeps its old name */
-.cart-panel { animation: hk-slide-up 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.cart-panel { animation: hk-slide-up 260ms var(--ease-interface); }
 @media (min-width: 1024px) {
-  .cart-panel { animation: hk-slide-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .cart-panel { animation: hk-slide-in 260ms var(--ease-interface); }
 }
 
 /* A card that lifts when you point at it. The bigger shadow is on a layer that only fades in,
@@ -215,21 +202,61 @@ button:not(:disabled):active {
     transition: opacity 0.2s ease;
     pointer-events: none;
   }
-  &:hover { transform: translateY(-2px); }
-  &:hover::after { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { transform: translateY(-2px); }
+    &:hover::after { opacity: 1; }
+  }
 }
 
-/* Gradients: hero areas and banners (yellow to cream), and the page header (a touch lighter at the top) */
 @utility bg-hero {
-  background-image: linear-gradient(135deg, var(--color-hero-from) 0%, var(--color-hero-via) 55%, var(--color-hero-to) 100%);
+  background-color: var(--color-primary);
+  background-image: radial-gradient(rgb(33 30 24 / 0.1) 0.55px, transparent 0.7px);
+  background-size: 5px 5px;
 }
-/* The softer gradient for areas that hold red or green text (money, errors): cream to white, so those
-   colours keep 4.5 to 1 or more. The stronger bg-hero is only for dark or grey text. */
-@utility bg-hero-soft {
-  background-image: linear-gradient(135deg, var(--color-cream) 0%, #ffffff 100%);
+@utility bg-hero-soft { background-color: var(--color-cream); }
+@utility bg-header { background-color: var(--color-primary); }
+
+@utility editorial-label {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
 }
-@utility bg-header {
-  background-image: linear-gradient(180deg, #fad65a 0%, var(--color-primary) 100%);
+
+@utility editorial-note {
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-size: clamp(1.35rem, 3vw, 2.2rem);
+  line-height: 1.25;
+}
+
+@utility editorial-tag {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+}
+
+:lang(hi), :lang(mr) {
+  letter-spacing: normal;
+}
+
+:lang(hi) .editorial-note, :lang(mr) .editorial-note {
+  font-style: normal;
+}
+
+.bg-sidebar :focus-visible, .bg-action :focus-visible {
+  outline-color: var(--color-primary);
+}
+
+button[class~="bg-action"], a[class~="bg-action"],
+button[class~="bg-brand"], a[class~="bg-brand"] {
+  border-radius: 999px;
+}
+
+.th, .td {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Scroll reveal (see components/motion.tsx) ----------
@@ -237,15 +264,15 @@ button:not(:disabled):active {
    asked for less motion. Content is NEVER stuck hidden: with JavaScript off nothing is hidden, and if
    the page has not started within 3 seconds layout.tsx adds "hk-failsafe", which shows everything. */
 @media (prefers-reduced-motion: no-preference) {
-  .js [data-reveal]:not([data-in]) {
+  .js [data-reveal]:not([data-in]):not(:focus-within) {
     opacity: 0;
     transform: translate3d(var(--reveal-x, 0px), var(--reveal-y, 24px), 0);
   }
-  .js [data-reveal][data-from="left"] { --reveal-x: -32px; --reveal-y: 0px; }
-  .js [data-reveal][data-from="right"] { --reveal-x: 32px; --reveal-y: 0px; }
+  .js [data-reveal][data-from="left"] { --reveal-x: -12px; --reveal-y: 0px; }
+  .js [data-reveal][data-from="right"] { --reveal-x: 12px; --reveal-y: 0px; }
   .js [data-reveal][data-from="none"] { --reveal-x: 0px; --reveal-y: 0px; }
   .js [data-reveal]:not([data-done]) {
-    transition: opacity 0.45s ease-out, transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: opacity 0.45s ease-out, transform 0.45s var(--ease-interface);
     transition-delay: var(--reveal-delay, 0ms);
   }
 }
@@ -254,22 +281,7 @@ button:not(:disabled):active {
   transform: none !important;
 }
 
-/* The shimmer on loading placeholders */
-@keyframes hk-shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-.shimmer {
-  background: linear-gradient(90deg, var(--color-leaf-light) 25%, var(--color-canvas) 50%, var(--color-leaf-light) 75%);
-  background-size: 200% 100%;
-  animation: hk-shimmer 1.4s linear infinite;
-}
-
-/* The rotating offer banners on phones */
-.banner-track {
-  display: flex;
-  transition: transform 0.45s ease;
-}
+.shimmer { background: var(--color-line); }
 
 /* Less motion: no animation at all, and everything is shown at once */
 @media (prefers-reduced-motion: reduce) {

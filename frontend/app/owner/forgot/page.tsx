@@ -58,7 +58,7 @@ export default function OwnerForgotPage() {
     const advice: Key | null = codesLeft === 0 ? "owner.forgot.codesNone" : codesLeft < LOW_CODES ? "owner.forgot.codesLow" : null;
     return (
       <OwnerFrame>
-        <h1 className="mt-4 text-2xl font-bold leading-tight">{t("owner.forgot.doneTitle")}</h1>
+        <h1 className="mt-4 text-page font-black leading-tight">{t("owner.forgot.doneTitle")}</h1>
         <p className="mt-1 text-muted">{t("owner.forgot.doneText")}</p>
         <p className="mt-4">{t("owner.forgot.codesLeft", { count: codesLeft })}</p>
         {advice && (
@@ -80,7 +80,7 @@ export default function OwnerForgotPage() {
   return (
     <OwnerFrame>
       <form onSubmit={submit} noValidate>
-        <h1 className="mt-4 text-2xl font-bold leading-tight">{t("owner.forgot.title")}</h1>
+        <h1 className="mt-4 text-page font-black leading-tight">{t("owner.forgot.title")}</h1>
         <p className="mb-6 mt-1 text-muted">{t("owner.forgot.subtitle")}</p>
 
         <Field

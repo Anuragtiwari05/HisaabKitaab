@@ -67,7 +67,7 @@ function TypingIndicator({ phase }: { phase: Phase }) {
             <span
               key={dot}
               className="size-2 rounded-full bg-muted"
-              style={{ animation: "hk-bounce 1.2s infinite", animationDelay: `${dot * 0.15}s` }}
+              style={{ animation: "hk-fade 300ms ease-out both", animationDelay: `${dot * 0.15}s` }}
             />
           ))}
         </span>

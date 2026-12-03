@@ -30,7 +30,7 @@ export default function Invoice({ bill }: { bill: Bill }) {
       {/* Header: the shop on the left, the bill details on the right */}
       <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-ink pb-4">
         <div className="min-w-0">
-          <h2 className="text-2xl font-bold leading-tight">{shop.name}</h2>
+          <h2 className="text-page font-black leading-tight">{shop.name}</h2>
           {shop.address && <p className="whitespace-pre-line">{shop.address}</p>}
           {shop.phone && (
             <p>

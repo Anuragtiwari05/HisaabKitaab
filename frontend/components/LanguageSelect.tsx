@@ -12,7 +12,7 @@ export default function LanguageSelect({ compact = false }: { compact?: boolean 
   const { lang, t } = useI18n();
 
   return (
-    <div className="relative">
+    <div className="relative w-fit">
       <label htmlFor="language-select" className="sr-only">
         {t("app.language")}
       </label>
@@ -21,7 +21,7 @@ export default function LanguageSelect({ compact = false }: { compact?: boolean 
         id="language-select"
         value={lang}
         onChange={(event) => setLang(event.target.value as Lang)}
-        className={`min-h-11 cursor-pointer appearance-none rounded-md border border-line-strong bg-surface py-2 font-medium hover:border-brand ${
+        className={`min-h-11 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface py-2 font-medium hover:border-brand ${
           compact ? "pl-8 pr-6 text-base sm:pl-9 sm:pr-9" : "pl-9 pr-9 text-base"
         }`}
       >

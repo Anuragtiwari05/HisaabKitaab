@@ -20,7 +20,7 @@ import { AddButton, Stepper } from "./Quantity";
 
 // 2 cards per row on small phones, 3 on larger phones, 4 on tablets and small laptops. From 1280px the
 // cart takes a column on the right, so the grid steps down to 3 and then grows again on wider screens.
-const GRID = "grid grid-cols-2 gap-3 min-[400px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-3 min-[1500px]:grid-cols-4 min-[1800px]:grid-cols-5";
+const GRID = "grid grid-cols-2 gap-3 min-[400px]:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 min-[1500px]:grid-cols-4 min-[1800px]:grid-cols-5";
 
 function ProductCard({ product, quantity, index }: { product: ShopProduct; quantity: number; index: number }) {
   const { t, lang } = useI18n();
@@ -37,7 +37,7 @@ function ProductCard({ product, quantity, index }: { product: ShopProduct; quant
       <div className={`mt-2 flex flex-1 flex-col ${out ? "text-muted" : ""}`}>
         <p className="line-clamp-2 min-h-[2.75rem] font-semibold leading-snug">{name}</p>
         <p className="text-sm text-muted">{product.unit}</p>
-        <p className="mb-2 mt-1 text-lg font-bold tabular-nums">{formatRupees(product.price)}</p>
+        <p className="mb-2 mt-1 text-right font-display text-lg font-extrabold tabular-nums">{formatRupees(product.price)}</p>
       </div>
       {out ? (
         <span className="flex min-h-11 items-center justify-center rounded-lg bg-canvas px-2 text-center text-sm font-semibold text-muted">
@@ -82,7 +82,7 @@ export default function ProductList({ categories, lines }: { categories: ShopCat
         // scroll-mt leaves room for the sticky search bar and category row on phones
         <section key={category.id} id={`cat-${category.id}`} aria-labelledby={`cat-title-${category.id}`} className="scroll-mt-36 lg:scroll-mt-4">
           <Reveal as="div" from="left">
-            <h2 id={`cat-title-${category.id}`} className="mb-3 flex items-baseline gap-2 text-xl font-bold">
+            <h2 id={`cat-title-${category.id}`} className="mb-4 flex flex-wrap items-baseline gap-2 border-b border-line pb-2 text-2xl font-black">
               {localName(category, lang)}
               <span className="text-base font-normal text-muted">({category.products.length})</span>
             </h2>

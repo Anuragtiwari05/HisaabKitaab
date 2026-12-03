@@ -119,7 +119,7 @@ export default function CartPanel({
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <Stepper name={name} quantity={qty} onChange={(next) => cart.setQuantity(product.id, next)} />
-                    <p className="text-lg font-bold tabular-nums" aria-label={t("shop.lineTotal", { name, amount: formatRupees(product.price * qty) })}>
+                    <p className="font-display text-xl font-black tabular-nums" aria-label={t("shop.lineTotal", { name, amount: formatRupees(product.price * qty) })}>
                       {formatRupees(product.price * qty)}
                     </p>
                   </div>
@@ -142,7 +142,7 @@ export default function CartPanel({
           type="button"
           onClick={onCheckout}
           disabled={items.length === 0}
-          className="min-h-12 w-full rounded-xl bg-action px-4 text-lg font-bold text-white hover:bg-action-dark disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-12 w-full rounded-xl bg-action px-4 font-display text-xl font-black text-white hover:bg-action-dark disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t("shop.checkout")}
         </button>

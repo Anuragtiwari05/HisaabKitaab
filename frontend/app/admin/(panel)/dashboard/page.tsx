@@ -104,7 +104,7 @@ export default function DashboardPage() {
 
       {/* Headline numbers */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="border-l-4 border-l-primary bg-hero-soft" from="left">
+        <Card className="bg-hero-soft" from="left">
           {today ? (
             <Stat hero label={t("dashboard.outstanding")} value={<CountUp value={today.outstanding} format={formatRupees} />} tone="red" />
           ) : (

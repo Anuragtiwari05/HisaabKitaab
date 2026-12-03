@@ -75,7 +75,7 @@ function ShopkeeperButton({ slug }: { slug: string }) {
     <Link
       href={loggedIn ? "/admin/dashboard/" : `/owner/login/?shop=${encodeURIComponent(slug)}`}
       aria-label={loggedIn ? t("shop.dashboardAria") : t("shop.shopLoginAria")}
-      className="hidden size-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light sm:inline-flex sm:w-auto sm:px-4"
+      className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-full border border-ink/40 bg-white text-ink hover:bg-yellow-light sm:inline-flex sm:w-auto sm:px-4"
     >
       <Icon width={20} height={20} />
       <span className="hidden text-sm font-semibold sm:inline">{label}</span>
@@ -91,7 +91,7 @@ function ChangeShopButton() {
       href="/?change=1"
       onClick={clearActiveShop}
       aria-label={t("entry.changeShopAria")}
-      className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light lg:w-auto lg:px-4"
+      className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-full border border-ink/40 bg-white text-ink hover:bg-yellow-light lg:w-auto lg:px-4"
     >
       <ArrowLeftRight width={20} height={20} aria-hidden="true" />
       <span className="hidden text-sm font-semibold lg:inline">{t("entry.changeShop")}</span>
@@ -108,6 +108,7 @@ export default function ShopHeader({
   onQuery,
   onCart,
   isHome,
+  hasHero,
 }: {
   /** The Shop ID of the shop on screen. */
   slug: string;
@@ -119,17 +120,18 @@ export default function ShopHeader({
   onCart: () => void;
   /** True on the shop page (the shop name is then the h1 title). */
   isHome: boolean;
+  hasHero: boolean;
 }) {
   const { t } = useI18n();
   const name = shopName || t("shop.defaultName");
-  const nameClass = "line-clamp-2 break-words text-xl font-extrabold leading-tight sm:truncate sm:text-2xl";
+  const nameClass = "break-words font-display text-xl font-black leading-tight sm:truncate sm:text-2xl";
   return (
     <>
       <header className="bg-header text-on-primary shadow-header">
-        <PageContainer size="full" flush className="flex min-h-16 items-center gap-2 py-2 sm:gap-3">
-          <div className="min-w-0 flex-1 lg:flex-none lg:basis-72">
-            {isHome ? <h1 className={nameClass}>{name}</h1> : <p className={nameClass}>{name}</p>}
-            <p className="hidden truncate text-sm sm:block">{t("shop.tagline")}</p>
+        <PageContainer size="full" flush className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 py-2 sm:flex sm:gap-3">
+          <div className="col-span-full min-w-0 flex-1 lg:flex-none lg:basis-72">
+            {isHome && !hasHero ? <h1 className={nameClass}>{name}</h1> : <p className={nameClass}>{name}</p>}
+            {!hasHero && <p className="hidden truncate text-sm sm:block">{t("shop.tagline")}</p>}
           </div>
 
           {/* Wide screens: the search bar is in the top row */}
@@ -149,7 +151,7 @@ export default function ShopHeader({
             type="button"
             onClick={onCart}
             aria-label={t("shop.cartLabel", { count: itemCount })}
-            className={`relative flex size-12 shrink-0 items-center justify-center rounded-xl border border-ink/40 bg-white text-ink hover:bg-yellow-light ${isHome ? "xl:hidden" : ""}`}
+            className={`relative flex size-12 shrink-0 items-center justify-center rounded-full border border-ink/40 bg-white text-ink hover:bg-yellow-light ${isHome ? "xl:hidden" : ""}`}
           >
             <CartIcon width={24} height={24} />
             {itemCount > 0 && (

@@ -82,20 +82,20 @@ export default function EntryView() {
       </SiteHeader>
 
       <PageContainer as="main" size="form" className="flex flex-1 items-center justify-center">
-        <FormCard>
+        <FormCard wide dark>
           <section aria-labelledby="entry-title">
-          <h1 id="entry-title" className="mb-4 text-2xl font-bold leading-tight">
+          <h1 id="entry-title" className="mb-5 break-words text-display font-black leading-[0.98] text-primary">
             {t("entry.title")}
           </h1>
-          <ShopFinder />
+          <ShopFinder onDark />
 
-          <div className="my-6 border-t border-line" role="separator" />
+          <div className="my-5 border-t border-cream/25" role="separator" />
 
-          <div className="flex flex-col items-center gap-1">
-            <Link href="/owner/login/" className="inline-flex min-h-11 items-center font-semibold text-action underline">
+          <div className="flex flex-wrap gap-x-5">
+            <Link href="/owner/login/" className="inline-flex min-h-11 items-center font-semibold text-cream underline decoration-primary/75 underline-offset-4">
               {t("entry.shopkeeperLogin")}
             </Link>
-            <Link href="/owner/signup/" className="inline-flex min-h-11 items-center font-semibold text-action underline">
+            <Link href="/owner/signup/" className="inline-flex min-h-11 items-center font-semibold text-cream underline decoration-primary/75 underline-offset-4">
               {t("entry.shopkeeperSignup")}
             </Link>
           </div>
